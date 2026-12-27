@@ -1,19 +1,19 @@
 window.__ModuleLoader__.load({
-  id: '@local/ps5-x-autopilot',
+  id: '@local/nioh3-soul-core-reroll',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
     const { useCallback, useEffect, useRef, useState } = React;
 
-    const NS = 'ps5-x-autopilot';
-    const PANEL_ID = 'ps5-autopilot';
-    const API_BASE = '/api/ps5-autopilot';
+    const NS = 'nioh3-soul-core-reroll';
+    const PANEL_ID = 'nioh3-soul-core-reroll';
+    const API_BASE = '/api/nioh3-soul-core-reroll';
     const BUSY = ['starting', 'running', 'stopping'];
 
     const zh = {
-      nav: 'PS5 自动检测',
-      title: 'PS5 X 自动检测',
-      subtitle: '自动按 ×、读取目标窗口画面并检测词条；命中后停止并提醒。',
+      nav: '仁王3刷魂核词条助手',
+      title: '仁王3刷魂核词条助手',
+      subtitle: '配合 Veyra 的 PS5 串流，逐行识别《仁王3》魂核变化的候补词条与效果；自动按 × 刷新，命中目标后停止并提醒。',
       localOnly: '本机运行',
       step1: '选择目标软件',
       step1Hint: '选择正在显示游戏画面的 Veyra 窗口。启动时会自动将它切到前台。',
@@ -115,9 +115,9 @@ window.__ModuleLoader__.load({
     };
 
     const en = {
-      nav: 'PS5 auto-detect',
-      title: 'PS5 X auto-detect',
-      subtitle: 'Press X, read the target window, and look for your terms. Stops and alerts on a match.',
+      nav: 'Nioh 3 soul core affix helper',
+      title: 'Nioh 3 soul core affix helper',
+      subtitle: 'Uses Veyra PS5 streaming to read Nioh 3 soul-core reroll candidates row by row, rerolls with mapped X, and stops with an alert when an entry name + effect matches.',
       localOnly: 'Runs locally',
       step1: 'Choose the target app',
       step1Hint: 'Select the Veyra window that shows the game. It is brought to the foreground when the loop starts.',
@@ -300,7 +300,7 @@ window.__ModuleLoader__.load({
         headers['content-type'] = 'application/json';
         body = JSON.stringify(options.body);
       }
-      if (method !== 'GET') headers['x-ps5-autopilot'] = '1';
+      if (method !== 'GET') headers['x-nioh3-soul-core-reroll'] = '1';
       let response;
       try { response = await fetch(`${API_BASE}/${path}`, { method, headers, body, cache: 'no-store' }); }
       catch (_) { throw new Error('无法连接本机插件服务 / Local plugin service is unavailable'); }
@@ -867,9 +867,9 @@ window.__ModuleLoader__.load({
             ),
 
             h('footer', { className: 'ps5a-footer' },
-              h('span', null, 'PS5 X Auto-Detect'),
+              h('span', null, 'Nioh 3 Soul Core Reroll'),
               h('span', { className: 'ps5a-footerdot' }, '·'),
-              h('span', null, 'v0.1.0')
+              h('span', null, 'v0.2.0')
             )
           )
         );
@@ -1032,12 +1032,12 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
-        ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ps5-x-autopilot: dictionaries');
+        ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'nioh3-soul-core-reroll: dictionaries');
         const t = ctx.locale.bind(NS);
         const Page = makePage(t);
         // Styles live in a React element so they are removed with the page.
         const StyledPage = function StyledAutopilotPage(props) {
-          return h(React.Fragment, null, h('style', { 'data-ps5-autopilot-style': 'true' }, css), h(Page, props));
+          return h(React.Fragment, null, h('style', { 'data-nioh3-soul-core-reroll-style': 'true' }, css), h(Page, props));
         };
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist', id: PANEL_ID, order: 20, label: () => t('nav'),

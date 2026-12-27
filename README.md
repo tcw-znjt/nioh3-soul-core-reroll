@@ -1,38 +1,53 @@
-# PS5 X Auto-Detect for Veyra
+# 仁王3刷魂核词条助手（Nioh 3 Soul Core Reroll）
 
-Version **v0.1** (`0.1.0`).
+Version **v0.2** (`0.2.0`) · [GitHub repository](https://github.com/tcw-znjt/nioh3-soul-core-reroll)
 
-DSH plugin that sends the mapped PS5 `×` through Veyra's own keyboard/mouse controller simulation, reads a target window, and detects user-defined candidate-list entries. It is built for the Nioh 3 “魂核变化” candidate list shown through Veyra.
+配合 **Veyra 的 PS5 串流**，在《仁王3》的“魂核变化”界面自动刷新候补列表，直到出现目标词条与效果。
 
-## Repository layout
+## 功能
 
-| Path | Purpose |
+- 在 DSH 侧栏选择「仁王3刷魂核词条助手」。
+- 选择正在显示游戏画面的 Veyra 窗口。
+- 每个目标分开填写“候补词条名称”和“效果”，效果可以留空。
+- 插件通过 Veyra 自带的键鼠模拟循环发送 `×`（默认映射为空格），每次读取窗口，逐行独立识别候补列表 5 行。
+- 命中目标后停止并提醒；支持部分匹配、严格匹配、效果留空，以及效果未识别或字母/数字类型不符时的保底停止提醒。
+- 启动时会自动接管 Veyra 键鼠，结束时按 `F1` 释放；切回 DSH 也会触发安全停止。
+
+## 仓库结构
+
+| 路径 | 说明 |
 |---|---|
-| `ps5-x-autopilot/` | Installable DSH plugin bundle: Host service, API, agent tool, Client panel, locales, runtime helper, tests. |
-| `ps5-x-autopilot/lib/service.js` | Loop state machine, fixed normalized 5-row layout, per-row OCR parsing, loose/strict matching, safety stops. |
-| `ps5-x-autopilot/client.js` | React panel for DSH (`PS5 自动检测` in the sidebar). |
-| `ps5-x-autopilot/tests/service.test.mjs` | Unit, matching/fallback, and loop state-machine tests. |
-| `helper/Ps5LoopHelper/` | C# helper source (Windows window capture, OCR, keyboard/mouse injection, template matching, notifications). |
-| `ps5-x-autopilot/bin/win-x64-v2/` | Built runtime helper included with the bundle so the plugin can run. |
+| `nioh3-soul-core-reroll/` | 可安装的 DSH 插件包：Host 服务、API、Agent 工具、Client 面板、多语言、运行时辅助程序与测试。 |
+| `nioh3-soul-core-reroll/lib/service.js` | 循环状态机、固定归一化 5 行布局、逐行 OCR、匹配规则与保底逻辑。 |
+| `nioh3-soul-core-reroll/client.js` | DSH 中的 React 控制面板。 |
+| `nioh3-soul-core-reroll/tests/service.test.mjs` | 匹配、保底与循环状态机测试。 |
+| `helper/Ps5LoopHelper/` | C# 辅助程序源码：截图、Windows OCR、按键/鼠标注入与提醒。 |
+| `nioh3-soul-core-reroll/bin/win-x64-v2/` | 随插件发布的运行时辅助程序。 |
 
-## Build and test
+## 构建与测试
 
-Requires Windows, .NET 9 SDK, and Node.js 24 for the test suite.
+需要 Windows、.NET 9 SDK 与 Node.js 24。
 
 ```powershell
-# Rebuild the helper after changing helper/Ps5LoopHelper
-dotnet publish .\helper\Ps5LoopHelper\Ps5LoopHelper.csproj -c Release -r win-x64 --self-contained false -o .\ps5-x-autopilot\bin\win-x64-v2
+# 修改 helper 后重新构建
+dotnet publish .\helper\Ps5LoopHelper\Ps5LoopHelper.csproj -c Release -r win-x64 --self-contained false -o .\nioh3-soul-core-reroll\bin\win-x64-v2
 
-# Plugin syntax and logic tests
-node --check .\ps5-x-autopilot\index.js
-node --check .\ps5-x-autopilot\client.js
-node --test .\ps5-x-autopilot\tests\service.test.mjs
+# 语法与逻辑测试
+node --check .\nioh3-soul-core-reroll\index.js
+node --check .\nioh3-soul-core-reroll\client.js
+node --test .\nioh3-soul-core-reroll\tests\service.test.mjs
 ```
 
-The DSH profile loads the local bundle directory `ps5-x-autopilot/` (installed via Plugins). See [ps5-x-autopilot/README.md](ps5-x-autopilot/README.md) for user instructions, matching semantics, OCR layout limits, and the Veyra keyboard/mouse setup.
+DSH 通过本地目录加载插件包 `nioh3-soul-core-reroll/`（在 **插件** 页面安装/添加）。完整使用说明、匹配语义、OCR 布局限制和 Veyra 键鼠模拟设置见 [nioh3-soul-core-reroll/README.md](nioh3-soul-core-reroll/README.md)。
 
-## Git versioning
+## 版本与数据迁移
 
-- Default branch: `main`
-- Release tag for this snapshot: `v0.1`
-- Build outputs of the helper (`helper/Ps5LoopHelper/bin`, `obj`), research references (`reference/`), local test artifacts (`.scratch/`), and DSH inspection tools (`tools/`) are intentionally ignored.
+- 当前版本 `0.2.0`，Git 标签 `v0.2`；`v0.1` 保留为改名前的历史快照。
+- 设置目录从 `%LOCALAPPDATA%\dsh-ps5-autopilot\` 改为 `%LOCALAPPDATA%\dsh-nioh3-soul-core-reroll\`。首次加载时会将旧设置（以及模板）复制到新目录，旧目录保留作备份。
+- 旧插件包 `@local/ps5-x-autopilot` 已由 `@local/nioh3-soul-core-reroll` 取代；Agent 工具名改为 `nioh3_soul_core_reroll`。
+
+## Git
+
+- 分支：`main`
+- 当前发布标签：`v0.2`
+- 辅助程序的 `bin`/`obj` 构建中间目录、调研参考 `reference/`、本地测试产物 `.scratch/` 和 DSH 检查工具 `tools/` 不纳入版本库；插件运行时 `bin/win-x64-v2/` 随包提交。

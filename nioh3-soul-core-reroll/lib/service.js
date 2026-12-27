@@ -1246,7 +1246,7 @@ export class AutopilotService {
 
     const shouldNotify = status === 'completed' || status === 'error' || ['max-attempts', 'timeout', 'window-minimized'].includes(reason)
     if (shouldNotify) {
-      let title = 'PS5 自动检测已停止'
+      let title = '仁王3刷魂核词条助手已停止'
       let notifyMessage = message
       let kind = status === 'completed' ? 'success' : 'error'
       if (status === 'completed') {

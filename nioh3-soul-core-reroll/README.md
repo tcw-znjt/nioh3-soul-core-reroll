@@ -1,6 +1,6 @@
-# PS5 X 自动检测
+# 仁王3刷魂核词条助手
 
-在 DSH 左侧栏打开 **PS5 自动检测**，选择正在显示游戏画面的 Veyra 窗口，按“词条名称 / 效果”分别填写目标，然后点 **开始循环**。插件会通过 Veyra 自带的“键盘鼠标模拟手柄”功能反复发送 `×`（Veyra 默认映射为空格），每次按键后读取目标窗口画面并用 Windows OCR 检查右侧的候补列表；命中后立即停止、按 F1 释放键鼠并发送桌面通知和提示音。
+配合 **Veyra 的 PS5 串流**，在《仁王3》的“魂核变化”界面自动刷新候补列表。在 DSH 左侧栏打开 **仁王3刷魂核词条助手**，选择正在显示游戏画面的 Veyra 窗口，按“词条名称 / 效果”分别填写目标，然后点 **开始循环**。插件通过 Veyra 自带的“键盘鼠标模拟手柄”功能反复发送 `×`（Veyra 默认映射为空格），每次按键后读取窗口并逐行 OCR 候补列表；命中后立即停止、按 F1 释放键鼠并发送桌面通知和提示音。
 
 ## 使用前：在 Veyra 中启用键鼠模拟
 
@@ -36,8 +36,8 @@
 
 ## 给 Agent 的工具
 
-插件同时注册 `ps5_autopilot` 工具，支持：`status`、`list_windows`、`select_target`、`update_settings`、`capture_preview`、`set_target_image`、`clear_template`、`start`、`stop`、`test_detection`。`start` 会真实发送按键；`test_detection` 和 `capture_preview` 不会。
+插件同时注册 `nioh3_soul_core_reroll` 工具，支持：`status`、`list_windows`、`select_target`、`update_settings`、`capture_preview`、`set_target_image`、`clear_template`、`start`、`stop`、`test_detection`。`start` 会真实发送按键；`test_detection` 和 `capture_preview` 不会。
 
 ## 数据与隐私
 
-设置、运行记录、最终截图和模板保存在 `%LOCALAPPDATA%\dsh-ps5-autopilot\`；不会上传画面或识别文字。已安装的辅助程序位于插件包的 `bin/win-x64-v2/`，只监听 DSH 的本机认证 API，不对外开放端口。关闭/卸载插件后不会继续按键。
+设置、运行记录、最终截图和模板保存在 `%LOCALAPPDATA%\dsh-nioh3-soul-core-reroll\`（首次加载从旧的 `dsh-ps5-autopilot` 目录复制设置）；不会上传画面或识别文字。已安装的辅助程序位于插件包的 `bin/win-x64-v2/`，只监听 DSH 的本机认证 API，不对外开放端口。关闭/卸载插件后不会继续按键。

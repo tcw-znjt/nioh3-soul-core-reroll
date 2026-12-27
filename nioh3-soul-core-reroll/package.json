@@ -1,8 +1,8 @@
 {
-  "name": "@local/ps5-x-autopilot",
-  "version": "0.1.0",
+  "name": "@local/nioh3-soul-core-reroll",
+  "version": "0.2.0",
   "private": true,
-  "description": "Press the mapped PS5 X button through Veyra, read the target window and loop until target terms appear, then stop and alert.",
+  "description": "Nioh 3 soul-core affix helper streamed through Veyra on PS5: reroll the candidate list with mapped X, detect per-row entry name + effect, then stop and alert.",
   "type": "module",
   "exports": {
     ".": "./index.js",

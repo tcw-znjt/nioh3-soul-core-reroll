@@ -6,17 +6,32 @@ import { AutopilotService, ServiceError } from './lib/service.js'
 
 export const inject = ['tools', 'webServer']
 
-const API_BASE = '/api/ps5-autopilot'
-const TOOL_NAME = 'ps5_autopilot'
+const API_BASE = '/api/nioh3-soul-core-reroll'
+const TOOL_NAME = 'nioh3_soul_core_reroll'
+const DATA_DIR_NAME = 'dsh-nioh3-soul-core-reroll'
+const LEGACY_DATA_DIR_NAME = 'dsh-ps5-autopilot'
+const CSRF_HEADER = 'x-nioh3-soul-core-reroll'
 
 function pluginRoot() {
   return path.dirname(fileURLToPath(import.meta.url))
 }
 
 function resolveDataDir() {
-  if (process.env.PS5_AUTOPILOT_DATA_DIR) return path.resolve(process.env.PS5_AUTOPILOT_DATA_DIR)
+  const override = process.env.NIOH3_SOUL_CORE_REROLL_DATA_DIR || process.env.PS5_AUTOPILOT_DATA_DIR
+  if (override) return path.resolve(override)
   const base = process.env.LOCALAPPDATA || process.env.APPDATA || path.join(os.homedir(), '.local', 'share')
-  return path.join(base, 'dsh-ps5-autopilot')
+  const next = path.join(base, DATA_DIR_NAME)
+  const legacy = path.join(base, LEGACY_DATA_DIR_NAME)
+  try {
+    // One-time, non-destructive migration from the pre-rename v0.1 profile.
+    if (fs.existsSync(path.join(legacy, 'settings.json')) && !fs.existsSync(path.join(next, 'settings.json'))) {
+      fs.mkdirSync(next, { recursive: true })
+      fs.copyFileSync(path.join(legacy, 'settings.json'), path.join(next, 'settings.json'))
+      const oldTemplates = path.join(legacy, 'templates')
+      if (fs.existsSync(oldTemplates)) fs.cpSync(oldTemplates, path.join(next, 'templates'), { recursive: true })
+    }
+  } catch { }
+  return next
 }
 
 function json(res, status, payload) {
@@ -65,7 +80,7 @@ function createTool(service) {
     name: TOOL_NAME,
     host: 'independent',
     timeoutMs: 60000,
-    description: 'Inspect and control the local PS5 X-key loop for a selected Windows window. The loop presses the mapped X key first, waits for the target picture, checks Chinese/English OCR text or an image template, and stops with a desktop notification when the target is found. start sends real input to the foreground target; preview, test_detection and status do not press any key.',
+    description: 'Inspect and control the Nioh 3 soul-core reroll helper streamed through Veyra (PS5). The loop presses the mapped PS5 X key through Veyra first, captures the target window, reads the five candidate rows with per-row name/effect OCR, and stops with a desktop notification on a normal hit or a safety review stop. start sends real input to the foreground target; preview, test_detection and status do not press any key.',
     parameters: {
       type: 'object',
       properties: {
@@ -121,7 +136,7 @@ function createTool(service) {
 }
 
 /**
- * Host half of the PS5 X Auto-Detect plugin. All operations live on the local
+ * Host half of the Nioh 3 Soul Core Reroll plugin. All operations live on the local
  * Windows helper and persistent settings directory; the browser page only calls
  * the authenticated same-origin API below.
  */
@@ -130,7 +145,7 @@ export function apply(ctx) {
     try {
       const logger = ctx.logger
       const fn = logger?.[level]
-      if (typeof fn === 'function') fn.call(logger, `[ps5-x-autopilot] ${message}`)
+      if (typeof fn === 'function') fn.call(logger, `[nioh3-soul-core-reroll] ${message}`)
     } catch { }
   }
   const root = pluginRoot()
@@ -164,7 +179,7 @@ export function apply(ctx) {
         return json(res, 404, { ok: false, error: { code: 'not_found', message: 'Unknown API endpoint' } })
       }
       if (req.method !== 'POST') return json(res, 405, { ok: false, error: { code: 'method_not_allowed', message: 'Method not allowed' } })
-      if (req.headers['x-ps5-autopilot'] !== '1') return json(res, 403, { ok: false, error: { code: 'csrf_header_required', message: 'Missing local API header' } })
+      if (req.headers[CSRF_HEADER] !== '1') return json(res, 403, { ok: false, error: { code: 'csrf_header_required', message: 'Missing local API header' } })
       const body = await readJsonBody(req)
       if (sub === 'select-target') return json(res, 200, { ok: true, state: await service.selectTarget(body.hwnd) })
       if (sub === 'settings') return json(res, 200, { ok: true, state: await service.updateSettings(body.settings) })
@@ -190,7 +205,7 @@ export function apply(ctx) {
     path: API_BASE,
     auth: 'required',
     handler: handleApi,
-  }), 'ps5-x-autopilot: local API')
-  ctx.effect(() => ctx.tools.register(createTool(service)), 'ps5-x-autopilot: agent tool')
-  ctx.effect(() => () => { void service.dispose() }, 'ps5-x-autopilot: helper lifecycle')
+  }), 'nioh3-soul-core-reroll: local API')
+  ctx.effect(() => ctx.tools.register(createTool(service)), 'nioh3-soul-core-reroll: agent tool')
+  ctx.effect(() => () => { void service.dispose() }, 'nioh3-soul-core-reroll: helper lifecycle')
 }

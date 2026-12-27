@@ -1,4 +1,0 @@
-- insert:
-    - id: ps5-x-autopilot
-      name: '@local/ps5-x-autopilot'
-      config: {}
