@@ -19,7 +19,8 @@ Version **v0.2** (`0.2.0`) · [GitHub repository](https://github.com/tcw-znjt/ni
 
 | 路径 | 说明 |
 |---|---|
-| `nioh3-soul-core-reroll/` | 可安装的 DSH 插件包：Host 服务、API、Agent 工具、Client 面板、多语言、运行时辅助程序与测试。 |
+| `package.json`、`cordis.patch.yml` | 仓库根目录的 Git 安装入口：声明 DSH 组合包，并把导出指向下面的插件包。 |
+| `nioh3-soul-core-reroll/` | 可安装的 DSH 插件包（本地目录安装用）：Host 服务、API、Agent 工具、Client 面板、多语言、运行时辅助程序与测试。 |
 | `nioh3-soul-core-reroll/lib/service.js` | 循环状态机、固定归一化 5 行布局、逐行 OCR、匹配规则与保底逻辑。 |
 | `nioh3-soul-core-reroll/client.js` | DSH 中的 React 控制面板。 |
 | `nioh3-soul-core-reroll/tests/service.test.mjs` | 匹配、保底与循环状态机测试。 |
@@ -40,7 +41,12 @@ node --check .\nioh3-soul-core-reroll\client.js
 node --test .\nioh3-soul-core-reroll\tests\service.test.mjs
 ```
 
-DSH 通过本地目录加载插件包 `nioh3-soul-core-reroll/`（在 **插件** 页面安装/添加）。完整使用说明、匹配语义、OCR 布局限制和 Veyra 键鼠模拟设置见 [nioh3-soul-core-reroll/README.md](nioh3-soul-core-reroll/README.md)。
+## 安装
+
+- **GitHub 直接安装（推荐）**：DSH → **插件** → **添加插件 → 安装第三方插件** → **Git 仓库**，粘贴 `https://github.com/tcw-znjt/nioh3-soul-core-reroll`。
+- **本地目录安装**：选择本仓库根目录，或其中含 `package.json` 的子文件夹 `nioh3-soul-core-reroll/`，在 **插件** 页面安装/添加。
+
+根目录的 `package.json` 与 `cordis.patch.yml` 只负责 Git 安装入口，源码全部在 `nioh3-soul-core-reroll/` 子目录；修改版本号、导出项或组合包声明时，请同步更新两处 `package.json`（根目录用 `./nioh3-soul-core-reroll/...` 前缀指向子目录）。完整使用说明、匹配语义、OCR 布局限制和 Veyra 键鼠模拟设置见 [nioh3-soul-core-reroll/README.md](nioh3-soul-core-reroll/README.md)。
 
 ## 版本与数据迁移
 

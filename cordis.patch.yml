@@ -1,0 +1,4 @@
+- insert:
+    - id: nioh3-soul-core-reroll
+      name: '@local/nioh3-soul-core-reroll'
+      config: {}

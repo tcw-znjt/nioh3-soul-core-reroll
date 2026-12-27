@@ -1,0 +1,43 @@
+{
+  "name": "@local/nioh3-soul-core-reroll",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Nioh 3 soul-core affix helper streamed through Veyra on PS5: reroll the candidate list with mapped X, detect per-row entry name + effect, then stop and alert.",
+  "type": "module",
+  "exports": {
+    ".": "./nioh3-soul-core-reroll/index.js",
+    "./client": "./nioh3-soul-core-reroll/client.js",
+    "./locale/*.json": "./nioh3-soul-core-reroll/locale/*.json",
+    "./icon": "./nioh3-soul-core-reroll/icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "nioh3-soul-core-reroll/index.js",
+    "nioh3-soul-core-reroll/client.js",
+    "nioh3-soul-core-reroll/lib",
+    "nioh3-soul-core-reroll/bin",
+    "nioh3-soul-core-reroll/cordis.patch.yml",
+    "nioh3-soul-core-reroll/locale",
+    "nioh3-soul-core-reroll/icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "scripts": {
+    "check": "node --check nioh3-soul-core-reroll/index.js && node --check nioh3-soul-core-reroll/client.js && node --check nioh3-soul-core-reroll/lib/service.js && node --check nioh3-soul-core-reroll/lib/helper-client.js",
+    "test": "node --test nioh3-soul-core-reroll/tests/service.test.mjs"
+  }
+}
