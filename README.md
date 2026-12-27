@@ -4,6 +4,8 @@ Version **v0.2** (`0.2.0`) · [GitHub repository](https://github.com/tcw-znjt/ni
 
 配合 **Veyra 的 PS5 串流**，在《仁王3》的“魂核变化”界面自动刷新候补列表，直到出现目标词条与效果。
 
+> 给别人安装请看：[INSTALL.md](INSTALL.md)（下载、DSH 安装与 Veyra 设置步骤）。
+
 ## 功能
 
 - 在 DSH 侧栏选择「仁王3刷魂核词条助手」。
