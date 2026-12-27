@@ -1,0 +1,197 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Windows.Graphics.Imaging;
+using Windows.Media.Ocr;
+using Windows.Storage;
+
+namespace Ps5LoopHelper;
+
+internal static class OcrCommands
+{
+    public static Dictionary<string, object?> Recognize(Dictionary<string, object?> args)
+    {
+        string path = Path.GetFullPath(Args.Str(args, "image"));
+        string lang = NormalizeLanguage(Args.Optional(args, "lang") ?? "zh-Hans-CN");
+        var roi = Args.Roi(Args.Optional(args, "roi") ?? "0,0,1,1");
+        int pad = Math.Clamp(Args.Int(args, "pad", 0), 0, 240);
+        double scale = Math.Clamp(Args.Double(args, "scale", 1), 1, 3);
+        bool grayscale = Args.Bool(args, "grayscale", false);
+        bool contrast = Args.Bool(args, "contrast", false);
+        return RecognizeAsync(path, lang, roi, pad, scale, grayscale, contrast).GetAwaiter().GetResult();
+    }
+
+    private static string NormalizeLanguage(string language)
+    {
+        string l = language.Trim().Replace('_', '-').ToLowerInvariant();
+        if (l.StartsWith("zh")) return "zh-Hans-CN";
+        if (l.StartsWith("en")) return "en-US";
+        return language;
+    }
+
+    private static async Task<Dictionary<string, object?>> RecognizeAsync(string path, string languageTag, double[] roi,
+        int pad, double scale, bool grayscale, bool contrast)
+    {
+        if (!File.Exists(path)) throw new HelperException("file_missing", "OCR image is missing");
+        string? tempPath = null;
+        string inputPath = path;
+        int rx, ry, rw, rh, fullWidth, fullHeight;
+        using (var bitmap = new Bitmap(path))
+        {
+            fullWidth = bitmap.Width;
+            fullHeight = bitmap.Height;
+            rw = (int)Math.Round(roi[2] * bitmap.Width);
+            rh = (int)Math.Round(roi[3] * bitmap.Height);
+            rx = Math.Clamp((int)Math.Floor(roi[0] * bitmap.Width), 0, bitmap.Width - 1);
+            ry = Math.Clamp((int)Math.Floor(roi[1] * bitmap.Height), 0, bitmap.Height - 1);
+            rw = Math.Clamp(rw, 1, bitmap.Width - rx);
+            rh = Math.Clamp(rh, 1, bitmap.Height - ry);
+            if (rw < 5 || rh < 5) throw new HelperException("bad_argument", "OCR region is too small");
+            bool process = rw != bitmap.Width || rh != bitmap.Height || pad > 0 || Math.Abs(scale - 1) > 0.001 || grayscale || contrast;
+            if (process)
+            {
+                // WinRT BitmapDecoder's Bounds+ScaledWidth dropped lines for sub-regions on this
+                // machine. Crop/scale/pad with GDI+ first; black padding also keeps the Windows
+                // recognizer from ignoring short right-aligned values such as "B-".
+                tempPath = Path.Combine(Path.GetTempPath(), $"ps5-loop-helper-ocr-{Guid.NewGuid():N}.png");
+                using var cropped = bitmap.Clone(new Rectangle(rx, ry, rw, rh), PixelFormat.Format24bppRgb);
+                int sw = (int)Math.Round(rw * scale), sh = (int)Math.Round(rh * scale);
+                using var canvas = new Bitmap(sw + pad * 2, sh + pad * 2, PixelFormat.Format24bppRgb);
+                using (var g = Graphics.FromImage(canvas))
+                {
+                    g.Clear(Color.Black);
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    if (grayscale)
+                    {
+                        using var attrs = new ImageAttributes();
+                        attrs.SetColorMatrix(new ColorMatrix(new[]
+                        {
+                            new[] { 0.299f, 0.299f, 0.299f, 0f, 0f },
+                            new[] { 0.587f, 0.587f, 0.587f, 0f, 0f },
+                            new[] { 0.114f, 0.114f, 0.114f, 0f, 0f },
+                            new[] { 0f, 0f, 0f, 1f, 0f },
+                            new[] { 0f, 0f, 0f, 0f, 1f },
+                        }));
+                        g.DrawImage(cropped, new Rectangle(pad, pad, sw, sh), 0, 0, rw, rh, GraphicsUnit.Pixel, attrs);
+                    }
+                    else
+                    {
+                        g.DrawImage(cropped, new Rectangle(pad, pad, sw, sh), 0, 0, rw, rh, GraphicsUnit.Pixel);
+                    }
+                }
+                if (contrast) ApplyAutoContrast(canvas);
+                canvas.Save(tempPath, ImageFormat.Png);
+                inputPath = tempPath;
+            }
+        }
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(inputPath);
+            using var stream = await file.OpenAsync(FileAccessMode.Read);
+            var decoder = await BitmapDecoder.CreateAsync(stream);
+            using var software = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+            var engine = CreateEngine(languageTag);
+            if (engine == null) throw new HelperException("ocr_language_unavailable", $"No Windows OCR language pack is installed for {languageTag}");
+            var result = await engine.RecognizeAsync(software);
+            var lines = new List<Dictionary<string, object?>>();
+            var plain = new List<string>();
+            foreach (var line in result.Lines)
+            {
+                var words = line.Words.ToList();
+                if (words.Count == 0) continue;
+                double x1 = words.Min(w => w.BoundingRect.X), y1 = words.Min(w => w.BoundingRect.Y);
+                double x2 = words.Max(w => w.BoundingRect.X + w.BoundingRect.Width);
+                double y2 = words.Max(w => w.BoundingRect.Y + w.BoundingRect.Height);
+                // Map from the padded/scaled OCR copy back to original image pixels.
+                double ox = rx + (x1 - pad) / scale, oy = ry + (y1 - pad) / scale;
+                double ow = (x2 - x1) / scale, oh = (y2 - y1) / scale;
+                lines.Add(new Dictionary<string, object?>
+                {
+                    ["text"] = line.Text,
+                    ["bounds"] = new[] { Math.Round(ox, 1), Math.Round(oy, 1), Math.Round(ow, 1), Math.Round(oh, 1) },
+                });
+                plain.Add(line.Text);
+            }
+            return new Dictionary<string, object?>
+            {
+                ["text"] = string.Join("\n", plain),
+                ["lines"] = lines,
+                ["language"] = languageTag,
+                ["imageWidth"] = fullWidth,
+                ["imageHeight"] = fullHeight,
+                ["region"] = new[] { rx, ry, rw, rh },
+                ["regionNorm"] = roi,
+                ["scale"] = scale, ["pad"] = pad,
+                ["textAngle"] = result.TextAngle,
+            };
+        }
+        finally
+        {
+            if (tempPath != null)
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
+        }
+    }
+
+    private static void ApplyAutoContrast(Bitmap bitmap)
+    {
+        var data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadWrite, PixelFormat.Format24bppRgb);
+        try
+        {
+            int stride = data.Stride, width = bitmap.Width, height = bitmap.Height;
+            var row = new byte[Math.Abs(stride)];
+            int min = 255, max = 0;
+            for (int y = 0; y < height; y++)
+            {
+                Marshal.Copy(IntPtr.Add(data.Scan0, y * stride), row, 0, Math.Abs(stride));
+                for (int x = 0; x < width; x++)
+                {
+                    int v = row[x * 3];
+                    if (v > 8 && v < min) min = v;
+                    if (v < 247 && v > max) max = v;
+                }
+            }
+            if (max - min < 10) return;
+            double gain = 255.0 / (max - min);
+            for (int y = 0; y < height; y++)
+            {
+                Marshal.Copy(IntPtr.Add(data.Scan0, y * stride), row, 0, Math.Abs(stride));
+                for (int x = 0; x < width; x++)
+                {
+                    int v = (int)Math.Clamp((row[x * 3] - min) * gain, 0, 255);
+                    row[x * 3] = row[x * 3 + 1] = row[x * 3 + 2] = (byte)v;
+                }
+                Marshal.Copy(row, 0, IntPtr.Add(data.Scan0, y * stride), Math.Abs(stride));
+            }
+        }
+        finally { bitmap.UnlockBits(data); }
+    }
+
+    private static OcrEngine? CreateEngine(string languageTag)
+    {
+        try
+        {
+            var language = new Windows.Globalization.Language(languageTag);
+            var engine = OcrEngine.TryCreateFromLanguage(language);
+            if (engine != null) return engine;
+        }
+        catch { }
+        foreach (var language in OcrEngine.AvailableRecognizerLanguages)
+        {
+            if (language.LanguageTag.StartsWith(languageTag.Split('-')[0], StringComparison.OrdinalIgnoreCase))
+            {
+                var engine = OcrEngine.TryCreateFromLanguage(language);
+                if (engine != null) return engine;
+            }
+        }
+        return OcrEngine.TryCreateFromUserProfileLanguages();
+    }
+}

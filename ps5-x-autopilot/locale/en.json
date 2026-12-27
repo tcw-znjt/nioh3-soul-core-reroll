@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "PS5 X auto-detect",
+    "description": "Choose the local Veyra window, enter target terms, and loop mapped X presses with OCR on the captured window. Stops and sends a desktop alert on a match. X is sent through Veyra's own keyboard/mouse controller simulation, which you enable in Veyra first."
+  }
+}

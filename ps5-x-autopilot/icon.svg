@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="ps5a-body" x1="10" y1="12" x2="27" y2="29" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#586F80"/>
+      <stop offset="1" stop-color="#2C3E4E"/>
+    </linearGradient>
+  </defs>
+  <path d="M11.4 11.9h13.2c4.3 0 7.8 3.4 8.4 7.7l.5 4.1c.3 2.6-1.7 4.9-4.3 4.9-1.4 0-2.7-.6-3.6-1.7l-2.4-2.8H12.8l-2.4 2.8c-.9 1.1-2.2 1.7-3.6 1.7-2.6 0-4.6-2.3-4.3-4.9l.5-4.1c.6-4.3 4.1-7.7 8.4-7.7Z" fill="url(#ps5a-body)" stroke="#C6D6E2" stroke-opacity=".72" stroke-width="1.1"/>
+  <path d="M11.7 16.1v5.8M8.8 19h5.8" stroke="#E3EDF4" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="23.3" cy="16.8" r="1.5" fill="#7FCBA9"/>
+  <circle cx="26.6" cy="20.4" r="1.5" fill="#7FCBA9"/>
+  <circle cx="27.4" cy="8.4" r="5.3" fill="#7FCBA9" stroke="#F3FAF7" stroke-width="1.2"/>
+  <path d="m24.9 9.4 1.8 1.8 3.2-3.5" stroke="#17352B" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

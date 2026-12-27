@@ -1,0 +1,11 @@
+# Build output and local research / test artifacts
+.scratch/
+reference/
+tools/
+helper/Ps5LoopHelper/bin/
+helper/Ps5LoopHelper/obj/
+node_modules/
+*.log
+*.tmp
+.ptc-repl-*.js
+Thumbs.db

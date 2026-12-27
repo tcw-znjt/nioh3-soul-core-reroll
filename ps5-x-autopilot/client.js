@@ -1,0 +1,1051 @@
+window.__ModuleLoader__.load({
+  id: '@local/ps5-x-autopilot',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+    const { useCallback, useEffect, useRef, useState } = React;
+
+    const NS = 'ps5-x-autopilot';
+    const PANEL_ID = 'ps5-autopilot';
+    const API_BASE = '/api/ps5-autopilot';
+    const BUSY = ['starting', 'running', 'stopping'];
+
+    const zh = {
+      nav: 'PS5 自动检测',
+      title: 'PS5 X 自动检测',
+      subtitle: '自动按 ×、读取目标窗口画面并检测词条；命中后停止并提醒。',
+      localOnly: '本机运行',
+      step1: '选择目标软件',
+      step1Hint: '选择正在显示游戏画面的 Veyra 窗口。启动时会自动将它切到前台。',
+      windowSelect: '运行中的窗口',
+      refresh: '刷新进程',
+      noWindows: '没有找到可用的可见窗口',
+      windowOption: '{name} · {title}（PID {pid}）',
+      unavailable: '窗口不可用',
+      targetMissing: '目标窗口已关闭，请刷新并重新选择',
+      targetMinimized: '窗口已最小化；启动时会自动恢复',
+      targetBackground: '窗口正常；启动时会自动切到前台',
+      targetForeground: '窗口正常，当前在前台',
+      veyraTitle: 'Veyra 手柄模拟',
+      veyraReady: 'Veyra 已就绪',
+      veyraMapping: '× 映射为 {key}',
+      veyraDisabledHelp: 'Veyra 的键盘鼠标模拟未启用。请先在 Veyra 打开手柄面板（Ctrl+Alt+F1）→ 方式 → 键盘鼠标，点“开始键鼠控制”后重试。',
+      veyraConfigMissing: '未找到 Veyra 的键鼠映射配置，无法确认 × 对应的按键。',
+      veyraCrossUnbound: 'Veyra 的键鼠映射里尚未给 × 绑定按键。',
+      veyraNotVeyra: '当前版本通过 Veyra 的键鼠模拟发送 ×。请选择 Veyra 窗口。',
+      veyraNotSelected: '选择 Veyra 窗口后，这里会检查 × 的按键映射。',
+      veyraCheckFailed: '无法检查 Veyra 状态：{error}',
+      mappingLabel: '× 按键',
+      step2: '设置目标词条',
+      step2Hint: '每条目标分开填写候补列表里的词条名称和效果；效果可留空。关闭严格匹配时按部分文字包含匹配，开启后要求名称与效果完全一致。',
+      termName: '词条名称',
+      termEffect: '效果',
+      addRow: '添加一条目标',
+      removeRow: '删除这一条目标',
+      targetNameRequired: '有一行只填了效果，请补上词条名称。',
+      strictMatch: '严格匹配',
+      strictHint: '关闭：词条、效果都按部分文字包含匹配。开启：词条名称必须完全一致，填写了效果时效果也必须完全一致。每行目标独立命中。',
+      ignoreCase: '忽略大小写',
+      ocrLang: '识别语言',
+      langZh: '简体中文',
+      langEn: 'English',
+      testHint: '只识别画面右侧的候补列表区域。首次使用建议“试检当前画面”，确认词条名称和效果都能被 OCR 认出；高亮行可能被漏识。',
+      advanced: '高级设置',
+      settleMs: '按 × 后等待（毫秒）',
+      intervalMs: '未命中后间隔（毫秒）',
+      maxAttempts: '最大尝试次数（0 = 不限）',
+      timeoutMinutes: '最长运行（分钟）',
+      autoArm: '开始时自动点击 Veyra 画面接管键鼠',
+      autoArmHint: '结束后会自动按 F1 释放键鼠，不占用你的鼠标键盘。',
+      statusTitle: '运行状态',
+      start: '开始循环',
+      starting: '正在接管…',
+      stop: '停止',
+      stopping: '正在停止…',
+      testing: '试检中…',
+      test: '试检当前画面',
+      attempts: '尝试次数',
+      elapsed: '运行时长',
+      statusIdle: '待机',
+      statusStarting: '准备中',
+      statusRunning: '运行中',
+      statusStopping: '停止中',
+      statusCompleted: '已完成',
+      statusStopped: '已停止',
+      statusError: '出错',
+      idleMessage: '设置好目标词条后点击“开始循环”。',
+      disclaimer: '开始后 Veyra 会切到前台并接管键鼠。命中词条、达到次数/时间上限，或你切回本页使 Veyra 离开前台时，循环会立即停止。',
+      manualStop: '手动停止：切回本页会自动停；运行中也可点“停止”。',
+      saved: '已保存',
+      saveNow: '立即保存',
+      saving: '正在保存…',
+      unsaved: '未保存',
+      saveError: '保存失败：{error}',
+      startError: '无法开始：{error}',
+      noticeStarted: '循环已开始。',
+      noticeTarget: '已切换目标窗口，请确认目标词条。',
+      testMatched: '试检命中：{summary}',
+      testMissed: '试检未命中：{summary}',
+      testFallback: '词条名称命中，但效果未识别（保底），请核对画面：{summary}',
+      testTypeMismatch: '词条名称命中，但效果字母/数字类型不一致，请核对画面：{summary}',
+      latestTitle: '最近检测画面',
+      noScreenshot: '开始运行或试检后，这里会显示最近一次画面。',
+      lastResult: '最近一次结果',
+      foundBadge: '命中',
+      fallbackBadge: '效果未识别',
+      typeMismatchBadge: '效果类型不一致',
+      missBadge: '未命中',
+      recognized: '查看识别到的文字',
+      logs: '运行记录',
+      noLogs: '还没有运行记录。',
+      successTitle: '目标词条已出现，已停止并提醒。',
+      fallbackTitle: '词条名称命中，但效果未识别，已按保底停止并提醒。请核对最终画面。',
+      typeMismatchTitle: '词条名称命中，但效果的字母/数字类型不一致，已停止并提醒。请核对最终画面。',
+      settleWarning: '“按 × 后等待”低于 800 毫秒，容易读到过场画面；建议设为 1000 毫秒以上。',
+      timeoutTitle: '已达到最长运行时间。',
+      maxTitle: '已达到最大尝试次数。',
+      foregroundTitle: 'Veyra 离开前台，已自动停止。',
+      errorTitle: '运行出错，已停止。',
+      stopNote: '已释放键鼠。',
+      targetRequired: '请先选择 Veyra 窗口。',
+      contentRequired: '请至少填写一条完整的词条名称。',
+      veyraNotReadyShort: 'Veyra 尚未就绪，请先启用键鼠模拟。',
+      minutes: '分',
+      seconds: '秒',
+    };
+
+    const en = {
+      nav: 'PS5 auto-detect',
+      title: 'PS5 X auto-detect',
+      subtitle: 'Press X, read the target window, and look for your terms. Stops and alerts on a match.',
+      localOnly: 'Runs locally',
+      step1: 'Choose the target app',
+      step1Hint: 'Select the Veyra window that shows the game. It is brought to the foreground when the loop starts.',
+      windowSelect: 'Visible windows',
+      refresh: 'Refresh processes',
+      noWindows: 'No visible windows found',
+      windowOption: '{name} · {title} (PID {pid})',
+      unavailable: 'window unavailable',
+      targetMissing: 'The target window closed. Refresh and select it again.',
+      targetMinimized: 'The window is minimized; it will be restored on start.',
+      targetBackground: 'Window is healthy; it will come to the foreground on start.',
+      targetForeground: 'Window is healthy and currently in the foreground.',
+      veyraTitle: 'Veyra controller simulation',
+      veyraReady: 'Veyra is ready',
+      veyraMapping: 'X is mapped to {key}',
+      veyraDisabledHelp: 'Veyra keyboard/mouse simulation is off. In Veyra open the controller panel (Ctrl+Alt+F1) → Method → Keyboard & mouse, then click “Start keyboard/mouse control” and retry.',
+      veyraConfigMissing: 'The Veyra keyboard map could not be found, so the X binding cannot be checked.',
+      veyraCrossUnbound: 'The Veyra keyboard map has no key bound to X.',
+      veyraNotVeyra: 'This version sends X through Veyra’s keyboard/mouse simulation. Select the Veyra window.',
+      veyraNotSelected: 'Select the Veyra window to check the X key mapping here.',
+      veyraCheckFailed: 'Could not check Veyra: {error}',
+      mappingLabel: 'X key',
+      step2: 'Set target entries',
+      step2Hint: 'For each target, enter the candidate-list entry name and its effect separately; the effect may be empty. Strict matching is off by default (partial text matching).',
+      termName: 'Entry name',
+      termEffect: 'Effect',
+      addRow: 'Add target',
+      removeRow: 'Remove this target',
+      targetNameRequired: 'A row has an effect but no entry name. Add the entry name.',
+      strictMatch: 'Strict matching',
+      strictHint: 'Off: name and effect use partial text matching. On: the name must match exactly, and the effect must also match exactly when provided. Each target row is an independent alternative.',
+      ignoreCase: 'Ignore case',
+      ocrLang: 'OCR language',
+      langZh: '简体中文',
+      langEn: 'English',
+      testHint: 'Only the right-hand candidate list is read. Try “Test current frame” first to confirm OCR sees both parts; highlighted rows may be missed.',
+      advanced: 'Advanced settings',
+      settleMs: 'Wait after X (ms)',
+      intervalMs: 'Delay after a miss (ms)',
+      maxAttempts: 'Max attempts (0 = unlimited)',
+      timeoutMinutes: 'Max runtime (minutes)',
+      autoArm: 'Automatically click the Veyra picture to take over keyboard/mouse control',
+      autoArmHint: 'F1 releases keyboard/mouse control when the run ends.',
+      statusTitle: 'Run status',
+      start: 'Start loop',
+      starting: 'Taking over…',
+      stop: 'Stop',
+      stopping: 'Stopping…',
+      testing: 'Testing…',
+      test: 'Test current frame',
+      attempts: 'Attempts',
+      elapsed: 'Elapsed',
+      statusIdle: 'Idle',
+      statusStarting: 'Preparing',
+      statusRunning: 'Running',
+      statusStopping: 'Stopping',
+      statusCompleted: 'Completed',
+      statusStopped: 'Stopped',
+      statusError: 'Error',
+      idleMessage: 'Enter target terms, then click “Start loop”.',
+      disclaimer: 'On start, Veyra comes to the foreground and takes over keyboard/mouse input. The loop stops on a match, an attempt/time limit, or when Veyra loses the foreground because you switched back to this page.',
+      manualStop: 'Manual stop: switching back to this page stops the loop automatically, or click Stop while it is running.',
+      saved: 'Saved',
+      saveNow: 'Save now',
+      saving: 'Saving…',
+      unsaved: 'Unsaved',
+      saveError: 'Save failed: {error}',
+      startError: 'Could not start: {error}',
+      noticeStarted: 'The loop has started.',
+      noticeTarget: 'Target window changed. Confirm your target terms.',
+      testMatched: 'Test matched: {summary}',
+      testMissed: 'Test missed: {summary}',
+      testFallback: 'Entry name matched but its effect was not recognized (safety stop). Verify the frame: {summary}',
+      testTypeMismatch: 'Entry name matched but the effect letter/number type disagrees. Verify the frame: {summary}',
+      latestTitle: 'Latest checked frame',
+      noScreenshot: 'Run the loop or a test to see the latest frame here.',
+      lastResult: 'Last result',
+      foundBadge: 'Matched',
+      fallbackBadge: 'Effect not recognized',
+      typeMismatchBadge: 'Effect type mismatch',
+      missBadge: 'No match',
+      recognized: 'Show recognized text',
+      logs: 'Activity',
+      noLogs: 'No activity yet.',
+      successTitle: 'Target terms appeared. Stopped and alerted.',
+      fallbackTitle: 'The entry name matched, but its effect was not recognized. Stopped as a safety fallback; verify the final frame.',
+      typeMismatchTitle: 'The entry name matched, but the effect letter/number type disagrees. Stopped and alerted; verify the final frame.',
+      settleWarning: 'Wait after X is below 800 ms and may capture a transition frame. Use at least 1000 ms.',
+      timeoutTitle: 'Maximum runtime reached.',
+      maxTitle: 'Maximum attempts reached.',
+      foregroundTitle: 'Veyra left the foreground. Stopped automatically.',
+      errorTitle: 'The run failed and stopped.',
+      stopNote: 'Keyboard/mouse control was released.',
+      targetRequired: 'Choose the Veyra window first.',
+      contentRequired: 'Enter at least one complete target entry name.',
+      veyraNotReadyShort: 'Veyra is not ready. Enable keyboard/mouse simulation first.',
+      minutes: 'min',
+      seconds: 's',
+    };
+
+    const clone = (value) => value === undefined ? value : JSON.parse(JSON.stringify(value));
+    const payloadOf = (draft) => ({ input: draft.input, detection: draft.detection, timing: draft.timing });
+    const clampNumber = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+
+    function statusTone(status) {
+      if (status === 'completed') return 'success';
+      if (status === 'error') return 'error';
+      if (status === 'running' || status === 'starting') return 'active';
+      if (status === 'stopping') return 'warn';
+      return 'idle';
+    }
+
+    function formatClock(iso) {
+      try { return new Date(iso).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+      catch (_) { return ''; }
+    }
+
+    function formatDuration(ms) {
+      const total = Math.max(0, Math.floor(ms / 1000));
+      const minutes = Math.floor(total / 60);
+      const seconds = total % 60;
+      return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    }
+
+    function Glyph({ name, size = 18 }) {
+      const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, style: { flex: '0 0 auto', display: 'block' } };
+      if (name === 'refresh') return h('svg', common, h('path', { d: 'M20 11a8.1 8.1 0 0 0-14.5-4.6L3 9' }), h('path', { d: 'M3 4v5h5' }), h('path', { d: 'M4 13a8.1 8.1 0 0 0 14.5 4.6L21 15' }), h('path', { d: 'M21 20v-5h-5' }));
+      if (name === 'play') return h('svg', common, h('path', { d: 'M8 5.5v13l10.5-6.5L8 5.5Z', fill: 'currentColor', stroke: 'none' }));
+      if (name === 'stop') return h('svg', common, h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2, fill: 'currentColor', stroke: 'none' }));
+      if (name === 'close') return h('svg', common, h('path', { d: 'm6.5 6.5 11 11M17.5 6.5l-11 11' }));
+      if (name === 'check') return h('svg', common, h('path', { d: 'm5 12.5 4.3 4.3L19 7.2' }));
+      if (name === 'alert') return h('svg', common, h('path', { d: 'M12 4 3.5 19h17L12 4Z' }), h('path', { d: 'M12 9v4.5' }), h('circle', { cx: 12, cy: 16.5, r: 0.8, fill: 'currentColor', stroke: 'none' }));
+      if (name === 'eye') return h('svg', common, h('path', { d: 'M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z' }), h('circle', { cx: 12, cy: 12, r: 2.5 }));
+      if (name === 'target') return h('svg', common, h('circle', { cx: 12, cy: 12, r: 7 }), h('circle', { cx: 12, cy: 12, r: 2.5 }), h('path', { d: 'M12 2v3M12 19v3M2 12h3M19 12h3' }));
+      if (name === 'gamepad') return h('svg', common, h('path', { d: 'M7.5 8.5h9a5 5 0 0 1 4.6 7l-1 2.5a2.4 2.4 0 0 1-4.3.4l-1.2-2H9.4l-1.2 2a2.4 2.4 0 0 1-4.3-.4l-1-2.5a5 5 0 0 1 4.6-7Z' }), h('path', { d: 'M7.5 11.5v3M6 13h3M15.5 12h.01M17.5 14h.01' }));
+      return h('svg', common, h('circle', { cx: 12, cy: 12, r: 8 }));
+    }
+
+    function NavIcon({ size = 18 }) {
+      const s = Math.max(14, Number(size) || 18);
+      return h('svg', { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true, style: { display: 'block' } },
+        h('path', { d: 'M7.5 7.5h9a5 5 0 0 1 4.6 7l-1 2.5a2.4 2.4 0 0 1-4.3.4l-1.2-2H9.4l-1.2 2a2.4 2.4 0 0 1-4.3-.4l-1-2.5a5 5 0 0 1 4.6-7Z', stroke: 'currentColor', strokeWidth: 1.7, strokeLinejoin: 'round' }),
+        h('path', { d: 'M7.5 10.6v3M6 12.1h3', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' }),
+        h('circle', { cx: 15.5, cy: 11, r: 1.05, fill: 'currentColor' }),
+        h('circle', { cx: 17.7, cy: 13.3, r: 1.05, fill: 'currentColor' }),
+        h('circle', { cx: 19.2, cy: 5.3, r: 3.1, fill: 'var(--dsw-alias-state-success-primary)' }),
+        h('path', { d: 'm17.8 5.3.9.9 1.8-1.9', stroke: 'var(--dsw-alias-bg-base)', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' })
+      );
+    }
+
+    function Toggle({ checked, onChange, children, disabled }) {
+      return h('label', { className: 'ps5a-check' },
+        h('input', { type: 'checkbox', checked: !!checked, disabled, onChange: (event) => onChange(event.target.checked) }),
+        h('span', { className: 'ps5a-checkbox', 'aria-hidden': true }, checked ? h(Glyph, { name: 'check', size: 13 }) : null),
+        h('span', null, children)
+      );
+    }
+
+    function Field({ label, hint, children }) {
+      return h('label', { className: 'ps5a-field' },
+        h('span', { className: 'ps5a-label' }, label),
+        children,
+        hint ? h('span', { className: 'ps5a-hint' }, hint) : null
+      );
+    }
+
+    function StatusBadge({ status, t }) {
+      const tone = statusTone(status);
+      return h('span', { className: `ps5a-pill ps5a-pill--${tone}` },
+        h('span', { className: 'ps5a-dot' }),
+        t(`status${status.charAt(0).toUpperCase()}${status.slice(1)}`)
+      );
+    }
+
+    async function api(path, options = {}) {
+      const method = options.method || 'GET';
+      const headers = {};
+      let body;
+      if (options.body !== undefined) {
+        headers['content-type'] = 'application/json';
+        body = JSON.stringify(options.body);
+      }
+      if (method !== 'GET') headers['x-ps5-autopilot'] = '1';
+      let response;
+      try { response = await fetch(`${API_BASE}/${path}`, { method, headers, body, cache: 'no-store' }); }
+      catch (_) { throw new Error('无法连接本机插件服务 / Local plugin service is unavailable'); }
+      let data = null;
+      try { data = await response.json(); } catch (_) { }
+      if (!response.ok || data?.ok === false) {
+        const error = new Error(data?.error?.message || `请求失败 / Request failed (${response.status})`);
+        error.code = data?.error?.code || 'http_error';
+        throw error;
+      }
+      return data;
+    }
+
+    function makePage(t) {
+      return function AutopilotPage() {
+        const [state, setState] = useState(null);
+        const [windows, setWindows] = useState([]);
+        const [windowsLoading, setWindowsLoading] = useState(false);
+        const [draft, setDraft] = useState(null);
+        const [dirty, setDirty] = useState(false);
+        const [saving, setSaving] = useState(false);
+        const [busy, setBusy] = useState('');
+        const [error, setError] = useState('');
+        const [notice, setNotice] = useState('');
+        const [noticeTone, setNoticeTone] = useState('info');
+        const [now, setNow] = useState(Date.now());
+        const [latestHidden, setLatestHidden] = useState(false);
+        const draftRef = useRef(null);
+        const dirtyRef = useRef(false);
+        const savingRef = useRef(false);
+        const pendingSaveRef = useRef(false);
+        const mountedRef = useRef(true);
+        const persistRef = useRef(null);
+
+        const setDraftBoth = (next, nextDirty) => {
+          draftRef.current = next;
+          dirtyRef.current = nextDirty;
+          if (mountedRef.current) {
+            setDraft(next);
+            setDirty(nextDirty);
+          }
+        };
+
+        const persistDraft = useCallback(async () => {
+          if (!draftRef.current || !dirtyRef.current) return true;
+          if (savingRef.current) { pendingSaveRef.current = true; return true; }
+          savingRef.current = true;
+          pendingSaveRef.current = false;
+          if (mountedRef.current) setSaving(true);
+          const snapshot = clone(draftRef.current);
+          const sentPayload = JSON.stringify(payloadOf(snapshot));
+          try {
+            const data = await api('settings', { method: 'POST', body: { settings: payloadOf(snapshot) } });
+            if (!mountedRef.current) return true;
+            setState(data.state);
+            if (JSON.stringify(payloadOf(draftRef.current)) === sentPayload) {
+              setDraftBoth(clone(data.state.settings), false);
+              if (mountedRef.current) { setError(''); }
+            } else {
+              pendingSaveRef.current = true;
+            }
+            return true;
+          } catch (err) {
+            if (mountedRef.current) setError(t('saveError', { error: err.message }));
+            return false;
+          } finally {
+            savingRef.current = false;
+            if (mountedRef.current) setSaving(false);
+            if (pendingSaveRef.current) {
+              pendingSaveRef.current = false;
+              setTimeout(() => { if (mountedRef.current) void persistRef.current?.(); }, 0);
+            }
+          }
+        }, [t]);
+        persistRef.current = persistDraft;
+
+        useEffect(() => {
+          mountedRef.current = true;
+          let alive = true;
+          let timer = null;
+          const load = async () => {
+            try {
+              const data = await api('state');
+              if (!alive) return;
+              setState(data.state);
+              if (!dirtyRef.current) setDraftBoth(clone(data.state.settings), false);
+              setError('');
+            } catch (err) {
+              if (alive) setError(err.message);
+            } finally {
+              if (alive) timer = setTimeout(load, 1000);
+            }
+          };
+          void load();
+          const tick = setInterval(() => { if (alive) setNow(Date.now()); }, 1000);
+          return () => { alive = false; mountedRef.current = false; if (timer) clearTimeout(timer); clearInterval(tick); };
+        }, []);
+
+        useEffect(() => {
+          if (!dirtyRef.current) return undefined;
+          const timer = setTimeout(() => { void persistDraft(); }, 700);
+          return () => clearTimeout(timer);
+        }, [draft, dirty, persistDraft]);
+
+        const refreshWindows = useCallback(async (announce = false) => {
+          if (mountedRef.current) setWindowsLoading(true);
+          try {
+            const data = await api('windows');
+            if (!mountedRef.current) return;
+            setWindows(data.windows || []);
+            if (announce) setNotice('');
+            setError('');
+          } catch (err) {
+            if (mountedRef.current) setError(err.message);
+          } finally {
+            if (mountedRef.current) setWindowsLoading(false);
+          }
+        }, []);
+
+        useEffect(() => { void refreshWindows(); }, [refreshWindows]);
+
+        useEffect(() => {
+          if (state && !BUSY.includes(state.status)) {
+            setNotice((current) => current === t('noticeStarted') ? '' : current);
+          }
+        }, [state?.status, t]);
+
+        const status = state?.status || 'idle';
+        const isRunning = BUSY.includes(status);
+        const isVeyraTarget = !!draft?.target && /^veyra(_qml_ui)?$/i.test(draft.target.processName || '');
+        const targetRows = Array.isArray(draft?.detection?.targets) ? draft.detection.targets : [];
+        const displayTargetRows = targetRows.length > 0 ? targetRows : [{ name: '', effect: '' }];
+        const hasIncompleteTarget = targetRows.some((row) => String(row?.effect || '').trim() && !String(row?.name || '').trim());
+        const completeTargets = targetRows.filter((row) => String(row?.name || '').trim());
+
+        let blockReason = '';
+        if (!draft?.target) blockReason = t('targetRequired');
+        else if (!isVeyraTarget) blockReason = t('veyraNotVeyra');
+        else if (!state?.veyra?.ready) blockReason = t('veyraNotReadyShort');
+        else if (hasIncompleteTarget) blockReason = t('targetNameRequired');
+        else if (completeTargets.length === 0) blockReason = t('contentRequired');
+
+        const changeDraft = (mutator) => {
+          if (!draftRef.current || isRunning) return;
+          const next = clone(draftRef.current);
+          mutator(next);
+          setDraftBoth(next, true);
+          setNotice('');
+        };
+
+        const ensureTargetRows = (next) => {
+          if (!Array.isArray(next.detection.targets) || next.detection.targets.length === 0) {
+            next.detection.targets = [{ name: '', effect: '' }];
+          }
+          return next.detection.targets;
+        };
+
+        const updateTargetRow = (index, field, value) => {
+          changeDraft((next) => {
+            const rows = ensureTargetRows(next);
+            while (rows.length <= index) rows.push({ name: '', effect: '' });
+            rows[index][field] = value;
+          });
+        };
+
+        const addTargetRow = () => {
+          changeDraft((next) => {
+            const rows = ensureTargetRows(next);
+            if (rows.length < 12) rows.push({ name: '', effect: '' });
+          });
+        };
+
+        const removeTargetRow = (index) => {
+          changeDraft((next) => {
+            const rows = ensureTargetRows(next);
+            rows.splice(index, 1);
+            if (rows.length === 0) rows.push({ name: '', effect: '' });
+          });
+        };
+
+        const syncAfterAction = (serverState) => {
+          if (!mountedRef.current) return;
+          setState(serverState);
+          setDraftBoth(clone(serverState.settings), false);
+          setDirty(false);
+        };
+
+        const handleTargetChange = async (event) => {
+          const hwnd = event.target.value;
+          if (!hwnd) return;
+          setBusy('target'); setError(''); setNotice('');
+          try {
+            await persistDraft();
+            const data = await api('select-target', { method: 'POST', body: { hwnd } });
+            syncAfterAction(data.state);
+            setLatestHidden(false);
+            setNoticeTone('info');
+            setNotice(t('noticeTarget'));
+          } catch (err) { setError(err.message); }
+          finally { if (mountedRef.current) setBusy(''); }
+        };
+
+        const handleTest = async () => {
+          if (blockReason) { setError(blockReason); return; }
+          setBusy('test'); setError(''); setNotice('');
+          try {
+            const saved = await persistDraft();
+            if (!saved) return;
+            const data = await api('test', { method: 'POST' });
+            if (!mountedRef.current) return;
+            setState(data.state);
+            setLatestHidden(false);
+            setDraftBoth(clone(data.state.settings), false);
+            const d = data.detection;
+            setNoticeTone(d.effectTypeMismatch || d.effectUnrecognized ? 'warn' : d.matched ? 'success' : 'info');
+            setNotice(d.effectTypeMismatch
+              ? t('testTypeMismatch', { summary: d.summary })
+              : d.effectUnrecognized
+                ? t('testFallback', { summary: d.summary })
+                : d.matched
+                  ? t('testMatched', { summary: d.summary })
+                  : t('testMissed', { summary: d.summary }));
+          } catch (err) { setError(err.message); }
+          finally { if (mountedRef.current) setBusy(''); }
+        };
+
+        const handleStart = async () => {
+          if (blockReason) { setError(blockReason); return; }
+          setBusy('start'); setError(''); setNotice('');
+          try {
+            const saved = await persistDraft();
+            if (!saved) return;
+            const data = await api('start', { method: 'POST' });
+            if (!mountedRef.current) return;
+            setState(data.state);
+            setDraftBoth(clone(data.state.settings), false);
+            setLatestHidden(false);
+            setNoticeTone('info');
+            setNotice(t('noticeStarted'));
+          } catch (err) {
+            if (!mountedRef.current) return;
+            setError(t('startError', { error: err.message }));
+            try {
+              const polled = await api('state');
+              if (mountedRef.current) setState(polled.state);
+            } catch (_) { }
+          } finally { if (mountedRef.current) setBusy(''); }
+        };
+
+        const handleStop = async () => {
+          setBusy('stop'); setError(''); setNotice('');
+          try {
+            const data = await api('stop', { method: 'POST' });
+            if (mountedRef.current) setState(data.state);
+          } catch (err) { if (mountedRef.current) setError(err.message); }
+          finally { if (mountedRef.current) setBusy(''); }
+        };
+
+        // Reset the "hide broken image" guard whenever a new shot arrives.
+        const latestAt = state?.latestShot?.at ? Date.parse(state.latestShot.at) : 0;
+        const testAt = state?.lastTest?.at ? Date.parse(state.lastTest.at) : 0;
+        const useLatest = !!state?.latestShot && latestAt >= testAt;
+        const useTestPreview = !useLatest && !!state?.lastTest && !!state?.preview;
+        const shotId = useLatest ? `latest:${state.latestShot.id}` : useTestPreview ? `preview:${state.preview.id}` : '';
+        const shotUrl = useLatest
+          ? `${API_BASE}/image/latest?v=${encodeURIComponent(state.latestShot.id)}`
+          : useTestPreview ? `${API_BASE}/image/preview?v=${encodeURIComponent(state.preview.id)}` : '';
+        useEffect(() => { setLatestHidden(false); }, [shotId]);
+
+        if (!draft || !state) {
+          return h('div', { className: 'ps5a-page', 'data-ps5a': 'root' },
+            h('div', { className: 'ps5a-wrap' },
+              h('div', { className: 'ps5a-loading' },
+                h('div', { className: 'ps5a-spinner', 'aria-hidden': true }),
+                h('span', null, error || t('statusStarting'))
+              ),
+              error ? h('div', { className: 'ps5a-alert ps5a-alert--error' }, error) : null
+            )
+          );
+        }
+
+        const targetState = state.targetState;
+        const busyAction = busy !== '';
+        const displayElapsed = (() => {
+          if (!state.startedAt) return 0;
+          const start = Date.parse(state.startedAt);
+          const end = isRunning || !state.finishedAt ? now : Date.parse(state.finishedAt);
+          return Math.max(0, end - start);
+        })();
+        const attempt = state.lastAttempt || null;
+        const resultInfo = [state.lastAttempt, state.lastTest]
+          .filter(Boolean)
+          .sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0))[0] || null;
+        const resultBadge = resultInfo?.effectTypeMismatch
+          ? { className: 'ps5a-badge--warn', label: t('typeMismatchBadge') }
+          : resultInfo?.effectUnrecognized
+            ? { className: 'ps5a-badge--warn', label: t('fallbackBadge') }
+            : resultInfo?.matched
+              ? { className: 'ps5a-badge--success', label: t('foundBadge') }
+              : { className: 'ps5a-badge--muted', label: t('missBadge') };
+        const latestLogs = (state.logs || []).slice(-12).reverse();
+        const targetOptionMissing = draft.target && !windows.some((w) => String(w.hwnd) === String(draft.target.hwnd));
+        const sortedWindows = windows.slice().sort((a, b) => {
+          if (!!b.isVeyra !== !!a.isVeyra) return b.isVeyra ? 1 : -1;
+          if (!!b.isForeground !== !!a.isForeground) return b.isForeground ? 1 : -1;
+          return String(a.processName).localeCompare(String(b.processName));
+        });
+        const completedFallback = status === 'completed' && state.reason === 'target-name-fallback';
+        const completedTypeMismatch = status === 'completed' && state.reason === 'target-effect-type-mismatch';
+        const completedNormal = status === 'completed' && !completedFallback && !completedTypeMismatch;
+        const showSettleWarning = Number(draft.timing.settleMs) < 800 && !isRunning;
+        const statusLabel = state.status;
+        const sourceReady = !!state.veyra?.ready;
+        const targetSummary = !draft.target
+          ? null
+          : targetState && targetState.exists === false
+            ? { text: t('targetMissing'), tone: 'error' }
+            : targetState?.minimized
+              ? { text: t('targetMinimized'), tone: 'warn' }
+              : targetState?.foreground
+                ? { text: t('targetForeground'), tone: 'success' }
+                : { text: t('targetBackground'), tone: 'muted' };
+
+        return h('div', { className: 'ps5a-page', 'data-ps5a': 'root' },
+          h('div', { className: 'ps5a-wrap' },
+            h('header', { className: 'ps5a-head' },
+              h('div', { className: 'ps5a-brandmark', 'aria-hidden': true }, h(Glyph, { name: 'gamepad', size: 24 })),
+              h('div', { className: 'ps5a-headtext' },
+                h('h1', { className: 'ps5a-title' }, t('title')),
+                h('p', { className: 'ps5a-subtitle' }, t('subtitle'))
+              ),
+              h('span', { className: 'ps5a-local' },
+                h('span', { className: 'ps5a-dot ps5a-dot--idle' }), t('localOnly')
+              )
+            ),
+
+            error ? h('div', { className: 'ps5a-alert ps5a-alert--error', role: 'alert' },
+              h(Glyph, { name: 'alert', size: 18 }), h('span', null, error)) : null,
+            notice ? h('div', { className: `ps5a-alert ps5a-alert--${noticeTone}`, role: 'status' },
+              h(Glyph, { name: noticeTone === 'success' ? 'check' : noticeTone === 'warn' ? 'alert' : 'eye', size: 18 }), h('span', null, notice)) : null,
+
+            h('div', { className: 'ps5a-layout' },
+              h('main', { className: 'ps5a-main' },
+                h('section', { className: 'ps5a-card' },
+                  h('div', { className: 'ps5a-cardhead' },
+                    h('span', { className: 'ps5a-step' }, '1'),
+                    h('div', null,
+                      h('h2', { className: 'ps5a-cardtitle' }, t('step1')),
+                      h('p', { className: 'ps5a-cardhint' }, t('step1Hint'))
+                    )
+                  ),
+                  h('div', { className: 'ps5a-row ps5a-row--target' },
+                    h('div', { className: 'ps5a-grow' },
+                      h(Field, { label: t('windowSelect') },
+                        h('select', {
+                          className: 'ps5a-select', value: draft.target?.hwnd || '', disabled: isRunning || busyAction,
+                          onChange: handleTargetChange, 'aria-label': t('windowSelect'),
+                        },
+                          h('option', { value: '' }, windows.length === 0 && !windowsLoading ? t('noWindows') : '—'),
+                          targetOptionMissing ? h('option', { value: draft.target.hwnd },
+                            t('windowOption', { name: draft.target.processName, title: `${draft.target.title} · ${t('unavailable')}`, pid: draft.target.pid })) : null,
+                          sortedWindows.map((w) => h('option', { key: w.hwnd, value: String(w.hwnd) },
+                            t('windowOption', { name: w.processName, title: w.title, pid: w.pid })))
+                        )
+                      )
+                    ),
+                    h('button', { type: 'button', className: 'ps5a-btn ps5a-btn--ghost ps5a-refresh', disabled: isRunning || busyAction || windowsLoading, onClick: () => void refreshWindows() },
+                      h(Glyph, { name: 'refresh', size: 16 }), windowsLoading ? `${t('refresh')}…` : t('refresh'))
+                  ),
+                  targetSummary ? h('div', { className: `ps5a-targetline ps5a-targetline--${targetSummary.tone}` },
+                    h('span', { className: 'ps5a-dot' }), h('span', null, targetSummary.text)) : null,
+                  h('div', { className: `ps5a-source ${isVeyraTarget && sourceReady ? 'ps5a-source--ready' : ''}` },
+                    h('div', { className: 'ps5a-sourceicon' }, h(Glyph, { name: isVeyraTarget && sourceReady ? 'check' : 'gamepad', size: 18 })),
+                    h('div', { className: 'ps5a-sourcebody' },
+                      h('div', { className: 'ps5a-sourcetitle' },
+                        !draft.target ? t('veyraNotSelected')
+                          : !isVeyraTarget ? t('veyraNotVeyra')
+                          : state.veyra?.ready ? `${t('veyraReady')} · ${t('veyraMapping', { key: state.veyra.keyLabel })}`
+                          : state.veyra?.reason === 'config_not_found' ? t('veyraConfigMissing')
+                          : state.veyra?.reason === 'cross_unbound' ? t('veyraCrossUnbound')
+                          : state.veyra?.error ? t('veyraCheckFailed', { error: state.veyra.error })
+                          : t('veyraDisabledHelp')
+                      ),
+                    )
+                  )
+                ),
+
+                h('section', { className: 'ps5a-card' },
+                  h('div', { className: 'ps5a-cardhead' },
+                    h('span', { className: 'ps5a-step' }, '2'),
+                    h('div', null,
+                      h('h2', { className: 'ps5a-cardtitle' }, t('step2')),
+                      h('p', { className: 'ps5a-cardhint' }, t('step2Hint'))
+                    )
+                  ),
+                  h('div', { className: 'ps5a-targets' },
+                    h('div', { className: 'ps5a-targethead', 'aria-hidden': true },
+                      h('span', null, t('termName')),
+                      h('span', null, t('termEffect')),
+                      h('span', null)
+                    ),
+                    displayTargetRows.map((row, index) => h('div', { className: 'ps5a-targetrow', key: index },
+                      h('input', {
+                        className: 'ps5a-input', type: 'text', value: String(row?.name || ''),
+                        disabled: isRunning, spellCheck: false, autoComplete: 'off', 'aria-label': `${t('termName')} ${index + 1}`,
+                        onChange: (event) => updateTargetRow(index, 'name', event.target.value),
+                      }),
+                      h('input', {
+                        className: 'ps5a-input', type: 'text', value: String(row?.effect || ''),
+                        disabled: isRunning, spellCheck: false, autoComplete: 'off', 'aria-label': `${t('termEffect')} ${index + 1}`,
+                        onChange: (event) => updateTargetRow(index, 'effect', event.target.value),
+                      }),
+                      h('button', {
+                        type: 'button', className: 'ps5a-iconbtn', disabled: isRunning, title: t('removeRow'), 'aria-label': `${t('removeRow')} ${index + 1}`,
+                        onClick: () => removeTargetRow(index),
+                      }, h(Glyph, { name: 'close', size: 15 }))
+                    )),
+                    h('button', {
+                      type: 'button', className: 'ps5a-btn ps5a-btn--ghost ps5a-addrow', disabled: isRunning || displayTargetRows.length >= 12,
+                      onClick: addTargetRow,
+                    }, `+ ${t('addRow')}`)
+                  ),
+                  h('div', { className: 'ps5a-optionsrow' },
+                    h(Toggle, { checked: draft.detection.strict === true, disabled: isRunning, onChange: (value) => changeDraft((next) => { next.detection.strict = value; }) }, t('strictMatch')),
+                    h(Toggle, { checked: draft.detection.ignoreCase, disabled: isRunning, onChange: (value) => changeDraft((next) => { next.detection.ignoreCase = value; }) }, t('ignoreCase')),
+                    h('label', { className: 'ps5a-inlinefield' },
+                      h('span', { className: 'ps5a-label ps5a-label--inline' }, t('ocrLang')),
+                      h('select', { className: 'ps5a-select ps5a-select--compact', value: draft.detection.ocrLanguage, disabled: isRunning,
+                        onChange: (event) => changeDraft((next) => { next.detection.ocrLanguage = event.target.value; }) },
+                        h('option', { value: 'zh-Hans-CN' }, t('langZh')),
+                        h('option', { value: 'en-US' }, t('langEn'))
+                      )
+                    )
+                  ),
+                  h('p', { className: 'ps5a-hint ps5a-hint--block' }, t('strictHint')),
+                  h('p', { className: 'ps5a-hint ps5a-hint--block' }, t('testHint'))
+                ),
+
+                h('details', { className: 'ps5a-card ps5a-details' },
+                  h('summary', { className: 'ps5a-summary' },
+                    h('span', { className: 'ps5a-step ps5a-step--muted' }, '3'),
+                    h('span', { className: 'ps5a-summarytitle' }, t('advanced')),
+                    h('span', { className: 'ps5a-summarychev', 'aria-hidden': true }, '▾')
+                  ),
+                  h('div', { className: 'ps5a-advancedgrid' },
+                    h(Field, { label: t('settleMs') },
+                      h('input', { className: 'ps5a-input', type: 'number', min: 200, max: 20000, step: 100, value: draft.timing.settleMs, disabled: isRunning,
+                        onChange: (event) => changeDraft((next) => { next.timing.settleMs = clampNumber(event.target.value); }) })
+                    ),
+                    h(Field, { label: t('intervalMs') },
+                      h('input', { className: 'ps5a-input', type: 'number', min: 0, max: 5000, step: 50, value: draft.timing.intervalMs, disabled: isRunning,
+                        onChange: (event) => changeDraft((next) => { next.timing.intervalMs = clampNumber(event.target.value); }) })
+                    ),
+                    h(Field, { label: t('maxAttempts') },
+                      h('input', { className: 'ps5a-input', type: 'number', min: 0, step: 1, value: draft.timing.maxAttempts, disabled: isRunning,
+                        onChange: (event) => changeDraft((next) => { next.timing.maxAttempts = clampNumber(event.target.value); }) })
+                    ),
+                    h(Field, { label: t('timeoutMinutes') },
+                      h('input', { className: 'ps5a-input', type: 'number', min: 1, max: 1440, step: 1, value: draft.timing.timeoutMinutes, disabled: isRunning,
+                        onChange: (event) => changeDraft((next) => { next.timing.timeoutMinutes = clampNumber(event.target.value); }) })
+                    )
+                  ),
+                  h('div', { className: 'ps5a-advancedauto' },
+                    h(Toggle, { checked: draft.input.autoArm, disabled: isRunning, onChange: (value) => changeDraft((next) => { next.input.autoArm = value; }) }, t('autoArm')),
+                    h('p', { className: 'ps5a-hint' }, t('autoArmHint'))
+                  )
+                )
+              ),
+
+              h('aside', { className: 'ps5a-side' },
+                h('section', { className: 'ps5a-card ps5a-runner' },
+                  h('div', { className: 'ps5a-runhead' },
+                    h('h2', { className: 'ps5a-cardtitle' }, t('statusTitle')),
+                    h(StatusBadge, { status, t }),
+                    state?.input?.keyLabel ? h('span', { className: 'ps5a-keychip' }, `${t('mappingLabel')} ${state.input.keyLabel}`) : null
+                  ),
+                  isRunning ? h('div', { className: 'ps5a-progress', role: 'progressbar', 'aria-label': t('statusRunning'), 'aria-valuetext': `${t('statusRunning')}，${t('attempts')} ${state.attempts || 0}` }, h('span', null)) : null,
+                  h('p', { className: `ps5a-message ${completedNormal ? 'ps5a-message--success' : status === 'error' ? 'ps5a-message--error' : ''}`,
+                    role: 'status', 'aria-live': 'polite' },
+                    status === 'idle' ? t('idleMessage') : state.message
+                  ),
+                  completedNormal ? h('div', { className: 'ps5a-alert ps5a-alert--success ps5a-alert--panel', role: 'status' },
+                    h(Glyph, { name: 'check', size: 18 }), h('span', null, t('successTitle'))) : null,
+                  completedFallback ? h('div', { className: 'ps5a-alert ps5a-alert--warn ps5a-alert--panel', role: 'status' },
+                    h(Glyph, { name: 'alert', size: 18 }), h('span', null, t('fallbackTitle'))) : null,
+                  completedTypeMismatch ? h('div', { className: 'ps5a-alert ps5a-alert--warn ps5a-alert--panel', role: 'status' },
+                    h(Glyph, { name: 'alert', size: 18 }), h('span', null, t('typeMismatchTitle'))) : null,
+                  status === 'stopped' && state.reason === 'timeout' ? h('div', { className: 'ps5a-alert ps5a-alert--warn ps5a-alert--panel' }, h(Glyph, { name: 'alert', size: 18 }), h('span', null, t('timeoutTitle'))) : null,
+                  status === 'stopped' && state.reason === 'max-attempts' ? h('div', { className: 'ps5a-alert ps5a-alert--warn ps5a-alert--panel' }, h(Glyph, { name: 'alert', size: 18 }), h('span', null, t('maxTitle'))) : null,
+                  status === 'stopped' && state.reason === 'foreground-lost' ? h('div', { className: 'ps5a-alert ps5a-alert--warn ps5a-alert--panel' }, h(Glyph, { name: 'alert', size: 18 }), h('span', null, t('foregroundTitle'))) : null,
+                  status === 'error' ? h('div', { className: 'ps5a-alert ps5a-alert--error ps5a-alert--panel' }, h(Glyph, { name: 'alert', size: 18 }), h('span', null, t('errorTitle'))) : null,
+
+                  h('div', { className: 'ps5a-metrics', 'aria-live': 'polite' },
+                    h('div', { className: 'ps5a-metric' },
+                      h('span', { className: 'ps5a-metriclabel' }, t('attempts')),
+                      h('strong', { className: 'ps5a-metricvalue' }, String(state.attempts || 0))
+                    ),
+                    h('div', { className: 'ps5a-metric' },
+                      h('span', { className: 'ps5a-metriclabel' }, t('elapsed')),
+                      h('strong', { className: 'ps5a-metricvalue' }, formatDuration(displayElapsed))
+                    ),
+                    h('div', { className: 'ps5a-metric' },
+                      h('span', { className: 'ps5a-metriclabel' }, t('mappingLabel')),
+                      h('strong', { className: 'ps5a-metricvalue ps5a-metricvalue--key' }, state.input?.keyLabel || state.veyra?.keyLabel || '—')
+                    )
+                  ),
+
+                  h('div', { className: 'ps5a-actions' },
+                    !isRunning || status === 'starting' ? h('button', {
+                        type: 'button', className: 'ps5a-btn ps5a-btn--primary ps5a-btn--start', disabled: busyAction || isRunning || !!blockReason,
+                        onClick: () => void handleStart(),
+                      }, h(Glyph, { name: busy === 'start' ? 'refresh' : 'play', size: 17 }), busy === 'start' || status === 'starting' ? t('starting') : t('start')) : null,
+                    isRunning ? h('button', {
+                        type: 'button', className: 'ps5a-btn ps5a-btn--danger ps5a-btn--start', disabled: busyAction || status === 'stopping',
+                        onClick: () => void handleStop(),
+                      }, h(Glyph, { name: 'stop', size: 17 }), busy === 'stop' || status === 'stopping' ? t('stopping') : t('stop')) : null,
+                    h('button', {
+                      type: 'button', className: 'ps5a-btn ps5a-btn--secondary', disabled: busyAction || isRunning || !!blockReason,
+                      onClick: () => void handleTest(),
+                    }, h(Glyph, { name: busy === 'test' ? 'refresh' : 'eye', size: 17 }), busy === 'test' ? t('testing') : t('test'))
+                  ),
+                  blockReason && !isRunning ? h('p', { className: 'ps5a-blocker', role: 'status' }, blockReason) : null,
+                  showSettleWarning ? h('p', { className: 'ps5a-blocker' }, t('settleWarning')) : null,
+
+                  h('p', { className: 'ps5a-footnote' }, t('disclaimer')),
+                  h('p', { className: 'ps5a-footnote ps5a-footnote--muted' }, t('manualStop')),
+
+                  resultInfo ? h('div', { className: 'ps5a-resultbox' },
+                    h('div', { className: 'ps5a-resulthead' },
+                      h('span', { className: 'ps5a-label' }, t('lastResult')),
+                      h('span', { className: `ps5a-badge ${resultBadge.className}` }, resultBadge.label)
+                    ),
+                    h('div', { className: 'ps5a-resultline' }, `${resultInfo.attempt ? `#${resultInfo.attempt} · ` : ''}${resultInfo.summary}`),
+                    resultInfo.recognized ? h('details', { className: 'ps5a-ocrdetails' },
+                      h('summary', null, t('recognized')),
+                      h('pre', { className: 'ps5a-ocrtext' }, resultInfo.recognized)
+                    ) : null
+                  ) : null,
+
+                  h('div', { className: 'ps5a-shot' },
+                    h('div', { className: 'ps5a-shothead' }, h('span', { className: 'ps5a-label' }, t('latestTitle'))),
+                    shotUrl && !latestHidden
+                      ? h('button', { type: 'button', className: 'ps5a-shotwrap', title: t('latestTitle'), onClick: () => window.open(shotUrl, '_blank', 'noopener') },
+                          h('img', { className: 'ps5a-shotimg', src: shotUrl, alt: t('latestTitle'), onError: () => setLatestHidden(true) }))
+                      : h('p', { className: 'ps5a-empty' }, t('noScreenshot'))
+                  ),
+
+                  h('div', { className: 'ps5a-logs' },
+                    h('div', { className: 'ps5a-shothead' }, h('span', { className: 'ps5a-label' }, t('logs'))),
+                    latestLogs.length ? h('ol', { className: 'ps5a-loglist' },
+                      latestLogs.map((entry) => h('li', { key: entry.id, className: `ps5a-log ps5a-log--${entry.level}` },
+                        h('span', { className: 'ps5a-logtime' }, formatClock(entry.time)),
+                        h('span', { className: 'ps5a-logtext' }, entry.text)
+                      ))
+                    ) : h('p', { className: 'ps5a-empty' }, t('noLogs'))
+                  ),
+
+                  h('div', { className: 'ps5a-savebar' },
+                    h('span', { className: `ps5a-savestate ${dirty ? 'ps5a-savestate--dirty' : ''}` }, saving ? t('saving') : dirty ? t('unsaved') : t('saved')),
+                    dirty ? h('button', { type: 'button', className: 'ps5a-linkbtn', disabled: saving || isRunning, onClick: () => void persistDraft() }, t('saveNow')) : null
+                  )
+                )
+              )
+            ),
+
+            h('footer', { className: 'ps5a-footer' },
+              h('span', null, 'PS5 X Auto-Detect'),
+              h('span', { className: 'ps5a-footerdot' }, '·'),
+              h('span', null, 'v0.1.0')
+            )
+          )
+        );
+      };
+    }
+
+    const css = `
+.ps5a-page { height: 100%; min-height: 0; overflow: auto; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); }
+.ps5a-page *, .ps5a-page *::before, .ps5a-page *::after { box-sizing: border-box; }
+.ps5a-wrap { max-width: 1180px; margin: 0 auto; padding: 28px 28px 40px; font-family: inherit; }
+.ps5a-head { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+.ps5a-brandmark { width: 46px; height: 46px; flex: 0 0 auto; display: grid; place-items: center; color: var(--dsw-alias-brand-primary); background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l1); border-radius: 14px; }
+.ps5a-headtext { min-width: 0; flex: 1 1 auto; }
+.ps5a-title { margin: 0; font-size: 25px; line-height: 1.25; font-weight: 680; letter-spacing: -0.01em; color: var(--dsw-alias-label-primary); }
+.ps5a-subtitle { margin: 5px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--dsw-alias-label-secondary); }
+.ps5a-local { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 600; }
+.ps5a-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.92fr); gap: 18px; align-items: start; }
+.ps5a-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.ps5a-side { min-width: 0; position: sticky; top: 0; }
+.ps5a-card { background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 15px; padding: 18px; }
+.ps5a-main > .ps5a-card { display: flex; flex-direction: column; gap: 14px; }
+.ps5a-cardhead { display: flex; align-items: flex-start; gap: 11px; }
+.ps5a-step { flex: 0 0 auto; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-brand-primary); font-size: 12.5px; font-weight: 700; line-height: 1; }
+.ps5a-step--muted { color: var(--dsw-alias-label-secondary); }
+.ps5a-cardtitle { margin: 0; font-size: 15.5px; line-height: 1.35; font-weight: 675; letter-spacing: -0.005em; }
+.ps5a-cardhint { margin: 4px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--dsw-alias-label-secondary); }
+.ps5a-row { display: flex; gap: 10px; align-items: flex-end; }
+.ps5a-row--target { align-items: flex-end; }
+.ps5a-grow { min-width: 0; flex: 1 1 auto; }
+.ps5a-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ps5a-label { font-size: 12px; line-height: 1.4; font-weight: 600; color: var(--dsw-alias-label-secondary); }
+.ps5a-label--inline { white-space: nowrap; }
+.ps5a-hint { font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
+.ps5a-hint--block { margin: 0; }
+.ps5a-input, .ps5a-select, .ps5a-textarea { width: 100%; font: inherit; font-size: 13.5px; line-height: 1.5; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2); border-radius: 9px; padding: 8px 10px; outline: none; transition: border-color .12s ease, box-shadow .12s ease; }
+.ps5a-select { height: 36px; padding: 0 28px 0 10px; appearance: auto; }
+.ps5a-select--compact { width: auto; height: 32px; font-size: 12.5px; }
+.ps5a-textarea { min-height: 116px; resize: vertical; line-height: 1.65; }
+.ps5a-input:hover:not(:disabled), .ps5a-select:hover:not(:disabled), .ps5a-textarea:hover:not(:disabled) { border-color: var(--dsw-alias-label-secondary); }
+.ps5a-input:focus-visible, .ps5a-select:focus-visible, .ps5a-textarea:focus-visible, .ps5a-btn:focus-visible, .ps5a-linkbtn:focus-visible, .ps5a-shotwrap:focus-visible, .ps5a-summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.ps5a-input:disabled, .ps5a-select:disabled, .ps5a-textarea:disabled { opacity: .58; cursor: not-allowed; }
+.ps5a-refresh { flex: 0 0 auto; }
+.ps5a-targetline { display: flex; align-items: center; gap: 7px; margin-top: -5px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.ps5a-targetline .ps5a-dot { background: var(--dsw-alias-state-idle-primary); }
+.ps5a-targetline--success .ps5a-dot { background: var(--dsw-alias-state-success-primary); }
+.ps5a-targetline--warn .ps5a-dot { background: var(--dsw-alias-state-warn-primary); }
+.ps5a-targetline--error { color: var(--dsw-alias-state-error-primary); }
+.ps5a-targetline--error .ps5a-dot { background: var(--dsw-alias-state-error-primary); }
+.ps5a-source { display: flex; gap: 10px; align-items: flex-start; border-radius: 11px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); padding: 11px 12px; }
+.ps5a-source--ready { border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 40%, var(--dsw-alias-border-l1)); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 7%, var(--dsw-alias-bg-base)); }
+.ps5a-sourceicon { flex: 0 0 auto; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
+.ps5a-source--ready .ps5a-sourceicon { color: var(--dsw-alias-state-success-primary); }
+.ps5a-sourcebody { min-width: 0; padding-top: 3px; }
+.ps5a-sourcetitle { font-size: 12.5px; line-height: 1.55; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.ps5a-targets { display: flex; flex-direction: column; gap: 8px; }
+.ps5a-targethead, .ps5a-targetrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(120px, 0.85fr) 32px; gap: 8px; align-items: center; }
+.ps5a-targethead { padding: 0 2px; font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--dsw-alias-label-secondary); }
+.ps5a-targetrow .ps5a-input { min-width: 0; }
+.ps5a-iconbtn { width: 32px; height: 36px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; transition: color .12s ease, background .12s ease, border-color .12s ease; }
+.ps5a-iconbtn:hover:not(:disabled) { color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, var(--dsw-alias-bg-base)); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 25%, var(--dsw-alias-border-l1)); }
+.ps5a-iconbtn:disabled { opacity: .35; cursor: not-allowed; }
+.ps5a-iconbtn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.ps5a-addrow { align-self: flex-start; height: 32px; padding: 0 10px; font-size: 12px; color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-border-l1); }
+.ps5a-optionsrow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.ps5a-inlinefield { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.ps5a-check { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--dsw-alias-label-primary); cursor: pointer; user-select: none; }
+.ps5a-check input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+.ps5a-checkbox { width: 17px; height: 17px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 5px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-bg-base); transition: background .12s ease, border-color .12s ease; }
+.ps5a-check input:checked + .ps5a-checkbox { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
+.ps5a-check input:focus-visible + .ps5a-checkbox { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.ps5a-check input:disabled ~ span { opacity: .6; }
+.ps5a-details { padding: 0; }
+.ps5a-summary { list-style: none; display: flex; align-items: center; gap: 11px; padding: 14px 18px; cursor: pointer; font-size: 13.5px; font-weight: 650; border-radius: 15px; user-select: none; }
+.ps5a-summary::-webkit-details-marker { display: none; }
+.ps5a-summarytitle { flex: 1 1 auto; }
+.ps5a-summarychev { color: var(--dsw-alias-label-secondary); transition: transform .16s ease; font-size: 15px; }
+.ps5a-details[open] .ps5a-summarychev { transform: rotate(180deg); }
+.ps5a-advancedgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; padding: 2px 18px 16px 53px; }
+.ps5a-advancedauto { padding: 0 18px 18px 53px; display: flex; flex-direction: column; gap: 5px; }
+.ps5a-runner { display: flex; flex-direction: column; gap: 12px; }
+.ps5a-runhead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 9px; }
+.ps5a-runhead .ps5a-cardtitle { margin-right: auto; }
+.ps5a-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; border: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-2); white-space: nowrap; }
+.ps5a-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: currentColor; }
+.ps5a-pill--idle { color: var(--dsw-alias-state-idle-primary); }
+.ps5a-pill--active { color: var(--dsw-alias-brand-primary); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, var(--dsw-alias-border-l1)); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 9%, var(--dsw-alias-bg-layer-2)); }
+.ps5a-pill--success { color: var(--dsw-alias-state-success-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 38%, var(--dsw-alias-border-l1)); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, var(--dsw-alias-bg-layer-2)); }
+.ps5a-pill--warn { color: var(--dsw-alias-state-warn-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, var(--dsw-alias-border-l1)); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, var(--dsw-alias-bg-layer-2)); }
+.ps5a-pill--error { color: var(--dsw-alias-state-error-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, var(--dsw-alias-border-l1)); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, var(--dsw-alias-bg-layer-2)); }
+.ps5a-keychip { display: inline-flex; align-items: center; height: 23px; padding: 0 8px; border-radius: 6px; background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.ps5a-progress { height: 4px; border-radius: 999px; overflow: hidden; background: var(--dsw-alias-bg-layer-2); }
+.ps5a-progress > span { display: block; width: 36%; height: 100%; border-radius: inherit; background: var(--dsw-alias-brand-primary); animation: ps5a-slide 1.25s ease-in-out infinite; }
+@keyframes ps5a-slide { 0% { transform: translateX(-120%); } 100% { transform: translateX(330%); } }
+@media (prefers-reduced-motion: reduce) { .ps5a-progress > span { animation: none; width: 100%; opacity: .65; } }
+.ps5a-message { margin: 0; font-size: 13px; line-height: 1.62; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.ps5a-message--success { color: var(--dsw-alias-state-success-primary); }
+.ps5a-message--error { color: var(--dsw-alias-state-error-primary); }
+.ps5a-alert { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); font-size: 12.5px; line-height: 1.55; margin-bottom: 14px; overflow-wrap: anywhere; }
+.ps5a-alert--panel { margin-bottom: 0; }
+.ps5a-alert--info { color: var(--dsw-alias-label-primary); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, var(--dsw-alias-border-l1)); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 7%, var(--dsw-alias-bg-layer-1)); }
+.ps5a-alert--success { color: var(--dsw-alias-state-success-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 35%, var(--dsw-alias-border-l1)); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 9%, var(--dsw-alias-bg-layer-1)); }
+.ps5a-alert--warn { color: var(--dsw-alias-state-warn-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, var(--dsw-alias-border-l1)); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--dsw-alias-bg-layer-1)); }
+.ps5a-alert--error { color: var(--dsw-alias-state-error-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, var(--dsw-alias-border-l1)); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, var(--dsw-alias-bg-layer-1)); }
+.ps5a-metrics { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.ps5a-metric { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border-radius: 10px; background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l1); min-width: 0; }
+.ps5a-metriclabel { font-size: 10.5px; font-weight: 600; color: var(--dsw-alias-label-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps5a-metricvalue { font-size: 16px; font-weight: 680; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps5a-metricvalue--key { font-size: 13px; padding-top: 2px; }
+.ps5a-actions { display: flex; flex-direction: column; gap: 9px; }
+.ps5a-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font-family: inherit; font-size: 13px; font-weight: 620; line-height: 1; cursor: pointer; white-space: nowrap; transition: background .12s ease, border-color .12s ease, opacity .12s ease, transform .06s ease; }
+.ps5a-btn:hover:not(:disabled) { border-color: var(--dsw-alias-label-secondary); }
+.ps5a-btn:active:not(:disabled) { transform: translateY(1px); }
+.ps5a-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ps5a-btn--primary { background: var(--dsw-alias-brand-primary); border-color: transparent; color: var(--dsw-alias-bg-base); }
+.ps5a-btn--primary:hover:not(:disabled) { border-color: transparent; filter: brightness(1.06); }
+.ps5a-btn--danger { color: var(--dsw-alias-state-error-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 55%, var(--dsw-alias-border-l2)); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, var(--dsw-alias-bg-base)); }
+.ps5a-btn--secondary { background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); }
+.ps5a-btn--ghost { background: transparent; }
+.ps5a-btn--start { height: 43px; font-size: 13.5px; }
+.ps5a-refresh { height: 36px; }
+.ps5a-blocker { margin: -3px 0 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-warn-primary); }
+.ps5a-footnote { margin: 0; font-size: 12px; line-height: 1.55; color: var(--dsw-alias-label-secondary); }
+.ps5a-footnote--muted { margin-top: -6px; }
+.ps5a-resultbox { border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 12px; display: flex; flex-direction: column; gap: 7px; }
+.ps5a-resulthead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ps5a-badge { display: inline-flex; align-items: center; height: 21px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 650; }
+.ps5a-badge--success { color: var(--dsw-alias-state-success-primary); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, var(--dsw-alias-bg-base)); }
+.ps5a-badge--warn { color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, var(--dsw-alias-bg-base)); }
+.ps5a-badge--muted { color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-2); }
+.ps5a-resultline { font-size: 12.5px; line-height: 1.55; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.ps5a-ocrdetails summary { cursor: pointer; font-size: 11.5px; color: var(--dsw-alias-label-secondary); }
+.ps5a-ocrtext { margin: 8px 0 0; padding: 9px 10px; max-height: 140px; overflow: auto; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.ps5a-shot, .ps5a-logs { display: flex; flex-direction: column; gap: 8px; }
+.ps5a-shothead { display: flex; align-items: center; justify-content: space-between; }
+.ps5a-shotwrap { display: block; width: 100%; padding: 0; border-radius: 9px; overflow: hidden; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); cursor: zoom-in; }
+.ps5a-shotimg { display: block; width: 100%; height: auto; max-height: 260px; object-fit: contain; }
+.ps5a-empty { margin: 0; font-size: 12px; line-height: 1.55; color: var(--dsw-alias-label-secondary); }
+.ps5a-loglist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; max-height: 190px; overflow: auto; border-radius: 9px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); }
+.ps5a-log { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; font-size: 11.5px; line-height: 1.5; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.ps5a-log:last-child { border-bottom: 0; }
+.ps5a-logtime { flex: 0 0 auto; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .85; }
+.ps5a-logtext { min-width: 0; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary); }
+.ps5a-log--success .ps5a-logtext { color: var(--dsw-alias-state-success-primary); }
+.ps5a-log--warn .ps5a-logtext { color: var(--dsw-alias-state-warn-primary); }
+.ps5a-log--error .ps5a-logtext { color: var(--dsw-alias-state-error-primary); }
+.ps5a-savebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+.ps5a-savestate { font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.ps5a-savestate--dirty { color: var(--dsw-alias-state-warn-primary); }
+.ps5a-linkbtn { border: 0; padding: 0; background: transparent; color: var(--dsw-alias-brand-primary); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.ps5a-linkbtn:disabled { opacity: .5; cursor: not-allowed; }
+.ps5a-footer { display: flex; align-items: center; gap: 6px; justify-content: center; margin-top: 22px; font-size: 11px; color: var(--dsw-alias-label-secondary); opacity: .9; }
+.ps5a-footerdot { opacity: .55; }
+.ps5a-loading { min-height: 50vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--dsw-alias-label-secondary); font-size: 13px; }
+.ps5a-spinner { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--dsw-alias-border-l2); border-top-color: var(--dsw-alias-brand-primary); animation: ps5a-spin .8s linear infinite; }
+@keyframes ps5a-spin { to { transform: rotate(360deg); } }
+@media (max-width: 1050px) { .ps5a-layout { grid-template-columns: 1fr; } .ps5a-side { position: static; } .ps5a-wrap { padding: 22px 18px 32px; } }
+@media (max-width: 640px) { .ps5a-head { align-items: flex-start; flex-wrap: wrap; } .ps5a-local { margin-left: 60px; } .ps5a-row--target { align-items: stretch; flex-direction: column; } .ps5a-refresh { width: 100%; } .ps5a-targethead { display: none; } .ps5a-targetrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px; } .ps5a-optionsrow { align-items: flex-start; flex-direction: column; gap: 10px; } .ps5a-inlinefield { margin-left: 0; } .ps5a-advancedgrid { grid-template-columns: 1fr; padding-left: 18px; } .ps5a-advancedauto { padding-left: 18px; } .ps5a-metrics { grid-template-columns: 1fr 1fr; } .ps5a-title { font-size: 22px; } }
+`;
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ps5-x-autopilot: dictionaries');
+        const t = ctx.locale.bind(NS);
+        const Page = makePage(t);
+        // Styles live in a React element so they are removed with the page.
+        const StyledPage = function StyledAutopilotPage(props) {
+          return h(React.Fragment, null, h('style', { 'data-ps5-autopilot-style': 'true' }, css), h(Page, props));
+        };
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist', id: PANEL_ID, order: 20, label: () => t('nav'),
+        }, NavIcon));
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main', key: PANEL_ID,
+        }, StyledPage));
+      },
+    };
+  },
+});
