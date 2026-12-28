@@ -261,10 +261,11 @@ test('PeaSyo loop: uses K (Cross/A) with client capture, 16:9 resize and no Veyr
     const ocrCalls = calls.filter((call) => call.cmd === 'ocr')
     assert.equal(ocrCalls.length, 1, 'whole-list mode reads the list in one pass')
     const roi = String(ocrCalls[0].args.roi).split(',').map(Number)
-    assert.ok(Math.abs(roi[0] - 0.375) < 1e-4)
-    assert.ok(Math.abs(roi[1] - 0.2327) < 1e-4)
-    assert.ok(Math.abs(roi[2] - 0.29) < 1e-4)
-    assert.ok(Math.abs(roi[3] - (0.6063 - 0.2327)) < 1e-4)
+    const layout = CANDIDATE_LAYOUTS.peasyo
+    assert.ok(Math.abs(roi[0] - layout.x0) < 1e-4)
+    assert.ok(Math.abs(roi[1] - layout.rows[0].y0) < 1e-4)
+    assert.ok(Math.abs(roi[2] - (layout.x1 - layout.x0)) < 1e-4)
+    assert.ok(Math.abs(roi[3] - (layout.rows[4].y1 - layout.rows[0].y0)) < 1e-4)
     assert.equal(state.lastAttempt.scanMode, 'whole-list')
     assert.equal(state.lastAttempt.matched, true)
     assert.equal(calls.filter((call) => call.cmd === 'notify').length, 1)
@@ -293,23 +294,24 @@ test('PeaSyo loop: per-row mode uses the PeaSyo name/effect boxes and never cros
     assert.equal(state.lastAttempt.matched, true)
     const ocrCalls = calls.filter((call) => call.cmd === 'ocr')
     assert.ok(ocrCalls.length > 5)
+    const layout = CANDIDATE_LAYOUTS.peasyo
     // Every per-row OCR ROI must sit inside the PeaSyo candidate list, never the Veyra region.
     for (const call of ocrCalls) {
       const [rx, ry, rw, rh] = String(call.args.roi).split(',').map(Number)
-      assert.ok(rx >= 0.375 - 1e-4 && rx + rw <= 0.665 + 1e-4, `ROI x ${rx}+${rw} must stay in the PeaSyo list`)
+      assert.ok(rx >= layout.x0 - 1e-4 && rx + rw <= layout.x1 + 1e-4, `ROI x ${rx}+${rw} must stay in the PeaSyo list`)
       assert.ok(rh < 0.12)
-      assert.ok(ry >= 0.2327 - 1e-4 && ry + rh <= 0.6063 + 1e-4, `ROI y ${ry}+${rh} must stay in the PeaSyo rows`)
+      assert.ok(ry >= layout.rows[0].y0 - 1e-4 && ry + rh <= layout.rows[4].y1 + 1e-4, `ROI y ${ry}+${rh} must stay in the PeaSyo rows`)
     }
     // Check the dedicated name and effect boxes for one band (row 4, index 3).
-  const band = CANDIDATE_LAYOUTS.peasyo.rows[3]
+    const band = layout.rows[3]
     const nameCall = ocrCalls.find((call) => {
       const [rx, ry, rw] = String(call.args.roi).split(',').map(Number)
-      return call.args.lang === 'zh-Hans-CN' && Math.abs(ry - band.y0) < 1e-4 && Math.abs(rw - 0.22) < 1e-4
+      return call.args.lang === 'zh-Hans-CN' && Math.abs(ry - band.y0) < 1e-4 && Math.abs(rw - (layout.nameX1 - layout.x0)) < 1e-4
     })
-    assert.ok(nameCall, 'name box uses PeaSyo name column width 0.22')
+    assert.ok(nameCall, 'name box uses the PeaSyo name column width')
     const effectCall = ocrCalls.find((call) => {
       const [rx, ry, rw] = String(call.args.roi).split(',').map(Number)
-      return Math.abs(ry - band.y0) < 1e-4 && Math.abs(rx - 0.59) < 1e-4 && Math.abs(rw - 0.075) < 1e-4
+      return Math.abs(ry - band.y0) < 1e-4 && Math.abs(rx - layout.effectX0) < 1e-4 && Math.abs(rw - (layout.x1 - layout.effectX0)) < 1e-4
     })
     assert.ok(effectCall, 'effect-only fallback box uses PeaSyo effect column')
   } finally {

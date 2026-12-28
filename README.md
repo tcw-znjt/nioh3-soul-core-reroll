@@ -1,6 +1,6 @@
 # 仁王3刷魂核词条助手（Nioh 3 Soul Core Reroll）
 
-Version **v0.4** (`0.4.0`) · [GitHub repository](https://github.com/tcw-znjt/nioh3-soul-core-reroll)
+Version **v0.4.1** (`0.4.1`) · [GitHub repository](https://github.com/tcw-znjt/nioh3-soul-core-reroll)
 
 配合 **Veyra 或 PeaSyo4Desk 的 PS5 串流**，在《仁王3》的“魂核变化”界面自动刷新候补列表，直到出现目标词条与效果。
 
@@ -55,16 +55,16 @@ node --test .\nioh3-soul-core-reroll\tests\service.test.mjs .\nioh3-soul-core-re
 - **GitHub 直接安装（推荐）**：DSH → **插件** → **添加插件 → 安装第三方插件** → **Git 仓库**，粘贴 `https://github.com/tcw-znjt/nioh3-soul-core-reroll`。
 - **本地目录安装**：选择本仓库根目录，或其中含 `package.json` 的子文件夹 `nioh3-soul-core-reroll/`，在 **插件** 页面安装/添加。
 
-根目录的 `package.json` 与 `cordis.patch.yml` 只负责 Git 安装入口，源码全部在 `nioh3-soul-core-reroll/` 子目录；修改版本号、导出项或组合包声明时，请同步更新两处 `package.json`（根目录用 `./nioh3-soul-core-reroll/...` 前缀指向子目录）。完整使用说明、匹配语义、OCR 布局限制和 Veyra 键鼠模拟设置见 [nioh3-soul-core-reroll/README.md](nioh3-soul-core-reroll/README.md)。
+根目录的 `package.json` 与 `cordis.patch.yml` 只负责 Git 安装入口，源码全部在 `nioh3-soul-core-reroll/` 子目录；修改导出项或组合包声明时，请同步更新两处 `package.json`（根目录用 `./nioh3-soul-core-reroll/...` 前缀指向子目录）。**版本号**的唯一来源是 `nioh3-soul-core-reroll/package.json` 的 `version`：改完运行 `npm run version:sync`（`scripts/sync-version.mjs`）自动同步根 `package.json` 和 `client.js` 的 `VERSION`；`npm run check` / `npm test` 会校验三处一致，不一致就失败。完整使用说明、匹配语义、OCR 布局限制和 Veyra 键鼠模拟设置见 [nioh3-soul-core-reroll/README.md](nioh3-soul-core-reroll/README.md)。
 
 ## 版本与数据迁移
 
-- 当前版本 `0.4.0`，Git 标签 `v0.4`；`v0.1`、`v0.2`、`v0.3` 保留为历史快照。
+- 当前版本 `0.4.1`，Git 标签 `v0.4.1`；`v0.4`、`v0.3`、`v0.2`、`v0.1` 保留为历史快照。
 - 设置目录从 `%LOCALAPPDATA%\dsh-ps5-autopilot\` 改为 `%LOCALAPPDATA%\dsh-nioh3-soul-core-reroll\`。首次加载时会将旧设置（以及模板）复制到新目录，旧目录保留作备份。
 - 旧插件包 `@local/ps5-x-autopilot` 已由 `@local/nioh3-soul-core-reroll` 取代；Agent 工具名改为 `nioh3_soul_core_reroll`。
 
 ## Git
 
 - 分支：`main`
-- 当前发布标签：`v0.4`
+- 当前发布标签：`v0.4.1`
 - 辅助程序的 `bin`/`obj` 构建中间目录、调研参考 `reference/`、本地测试产物 `.scratch/` 和 DSH 检查工具 `tools/` 不纳入版本库；插件运行时 `bin/win-x64-v2/` 随包提交。

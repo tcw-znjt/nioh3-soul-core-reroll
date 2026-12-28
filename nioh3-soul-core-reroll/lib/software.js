@@ -50,11 +50,11 @@ export function bindingLabel(binding) {
 // larger frame (the pre-DPI-fix 1600x900 capture) and are retired.
 // PeaSyo: measured from a complete PeaSyo 1080p client frame.
 export const CANDIDATE_ROW_LAYOUT_VEYRA = Object.freeze([
-  Object.freeze({ y0: 0.2327, y1: 0.3057 }),
+  Object.freeze({ y0: 0.23195, y1: 0.3057 }),
   Object.freeze({ y0: 0.3057, y1: 0.3814 }),
   Object.freeze({ y0: 0.3814, y1: 0.4563 }),
   Object.freeze({ y0: 0.4563, y1: 0.5293 }),
-  Object.freeze({ y0: 0.5293, y1: 0.6063 }),
+  Object.freeze({ y0: 0.5293, y1: 0.60445 }),
 ])
 
 export const CANDIDATE_ROW_LAYOUT_PEASYO = Object.freeze([
@@ -62,7 +62,7 @@ export const CANDIDATE_ROW_LAYOUT_PEASYO = Object.freeze([
   Object.freeze({ y0: 0.3057, y1: 0.3814 }),
   Object.freeze({ y0: 0.3814, y1: 0.4563 }),
   Object.freeze({ y0: 0.4563, y1: 0.5293 }),
-  Object.freeze({ y0: 0.5293, y1: 0.6063 }),
+  Object.freeze({ y0: 0.5293, y1: 0.60414 }),
 ])
 
 // Legacy alias (Veyra rows) kept for the existing test/imports.
@@ -73,23 +73,23 @@ export const CANDIDATE_LAYOUTS = Object.freeze({
     name: 'veyra',
     label: 'Veyra 布局',
     rows: CANDIDATE_ROW_LAYOUT_VEYRA,
-    x0: 0.375,
-    x1: 0.665,
-    nameX1: 0.595,
-    effectX0: 0.59,
+    x0: 0.40289,
+    x1: 0.64,
+    nameX1: 0.5844,
+    effectX0: 0.58364,
     // Whole-list OCR classifies a line as an effect when its left edge is at or
     // right of this normalized x. Effect-only recovery uses the same threshold.
-    effectX: 0.57,
+    effectX: 0.58356,
   }),
   peasyo: Object.freeze({
     name: 'peasyo',
     label: 'PeaSyo 布局',
     rows: CANDIDATE_ROW_LAYOUT_PEASYO,
-    x0: 0.375,
-    x1: 0.665,
-    nameX1: 0.595,
-    effectX0: 0.59,
-    effectX: 0.57,
+    x0: 0.40297,
+    x1: 0.64425,
+    nameX1: 0.58737,
+    effectX0: 0.58746,
+    effectX: 0.58822,
   }),
 })
 
