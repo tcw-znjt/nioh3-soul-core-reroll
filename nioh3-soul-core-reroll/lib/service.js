@@ -2,55 +2,19 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { HelperClient } from './helper-client.js'
+import {
+  CANDIDATE_LAYOUTS, CANDIDATE_ROW_LAYOUT, PEASYO_CROSS_ACTION, VEYRA_CROSS_ACTION,
+  bindingLabel, detectSoftware, layoutForTarget, loadPeasyoConfig, resolvePeasyoMapping, vkLabel,
+} from './software.js'
 
-const VEYRA_CROSS_ACTION = 0
 const VEYRA_UNLOCK_VK = 0x70 // F1: release keyboard/mouse capture inside Veyra
-const ARM_CHECK_ROI = '0.3,0.07,0.4,0.16'
-// The right-hand candidate list ("候补列表") of the Veyra/Nioh 3 soul-core
-// reroll screen. Normalized so it follows window size changes.
+// Veyra's "已释放键鼠 / 点击画面开始键鼠控制" overlay sits near the top center
+// at a fixed pixel offset, so after forcing the window to 1080p (or another
+// 16:9 size) a wider normalized strip is needed to keep the whole overlay.
+const ARM_CHECK_ROI = '0.15,0.02,0.7,0.18'
+// Legacy coarse ROI of the candidate list, kept for API compatibility.
 export const CANDIDATE_ROI = [0.5, 0.3, 0.5, 0.62]
-// Five candidate rows of the Nioh 3 / Veyra "魂核变化" screen, normalized to the
-// window. Each row is OCRed on its own band so an effect can never be paired
-// with another row's name. Adjust these five bands if the in-game layout moves.
-export const CANDIDATE_ROW_LAYOUT = Object.freeze([
-  Object.freeze({ y0: 0.3333, y1: 0.4600 }),
-  Object.freeze({ y0: 0.4600, y1: 0.5689 }),
-  Object.freeze({ y0: 0.5689, y1: 0.6811 }),
-  Object.freeze({ y0: 0.6811, y1: 0.7933 }),
-  Object.freeze({ y0: 0.7933, y1: 0.9200 }),
-])
-const CANDIDATE_BAND_X0 = 0.575
-const CANDIDATE_BAND_X1 = 0.995
-
-const VK_LABELS = {
-  8: 'Backspace', 9: 'Tab', 13: 'Enter', 16: 'Shift', 17: 'Ctrl', 18: 'Alt', 19: 'Pause',
-  20: 'CapsLock', 27: 'Esc', 32: 'Space', 33: 'PageUp', 34: 'PageDown', 35: 'End', 36: 'Home',
-  37: '←', 38: '↑', 39: '→', 40: '↓', 45: 'Insert', 46: 'Delete',
-  65: 'A', 66: 'B', 67: 'C', 68: 'D', 69: 'E', 70: 'F', 71: 'G', 72: 'H', 73: 'I', 74: 'J',
-  75: 'K', 76: 'L', 77: 'M', 78: 'N', 79: 'O', 80: 'P', 81: 'Q', 82: 'R', 83: 'S', 84: 'T',
-  85: 'U', 86: 'V', 87: 'W', 88: 'X', 89: 'Y', 90: 'Z',
-  112: 'F1', 113: 'F2', 114: 'F3', 115: 'F4', 116: 'F5', 117: 'F6', 118: 'F7', 119: 'F8',
-  120: 'F9', 121: 'F10', 122: 'F11', 123: 'F12',
-  162: 'LeftCtrl', 163: 'RightCtrl', 160: 'LeftShift', 161: 'RightShift', 164: 'LeftAlt', 165: 'RightAlt',
-}
-
-export function vkLabel(vk) {
-  if (VK_LABELS[vk]) return VK_LABELS[vk]
-  if (vk >= 48 && vk <= 57) return String.fromCharCode(vk)
-  if (vk >= 96 && vk <= 105) return `Num${vk - 96}`
-  return `VK ${vk}`
-}
-
-export function bindingLabel(binding) {
-  const vk = binding & 0x1ff
-  const modifiers = (binding >> 9) & 7
-  const parts = []
-  if (modifiers & 2) parts.push('Ctrl')
-  if (modifiers & 4) parts.push('Alt')
-  if (modifiers & 1) parts.push('Shift')
-  parts.push(vkLabel(vk))
-  return parts.join('+')
-}
+export { CANDIDATE_LAYOUTS, CANDIDATE_ROW_LAYOUT, bindingLabel, detectSoftware, vkLabel } from './software.js'
 
 export const DEFAULT_SETTINGS = Object.freeze({
   target: null,
@@ -66,6 +30,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
     roi: null,
     template: null,
   },
+  // Target window client area is forced to this 16:9 size before capture.
+  // 1920x1080 physical pixels (1080p) is the default; the panel can override it.
+  window: { width: 1920, height: 1080 },
   timing: { settleMs: 1600, intervalMs: 300, pressHoldMs: 80, maxAttempts: 0, timeoutMinutes: 120 },
 })
 
@@ -163,7 +130,8 @@ export function formatTarget(target) {
  * center. Each effect belongs to the nearest preceding name row, so both parts
  * must be present in the same candidate row to count as a hit.
  */
-export function buildCandidateRows(lines, imageWidth, imageHeight, ignoreCase = false) {
+export function buildCandidateRows(lines, imageWidth, imageHeight, ignoreCase = false, layout = CANDIDATE_LAYOUTS.veyra) {
+  const effectX = Number(layout?.effectX) || 0.82
   const names = []
   const effects = []
   for (const line of lines || []) {
@@ -174,7 +142,7 @@ export function buildCandidateRows(lines, imageWidth, imageHeight, ignoreCase = 
     const text = String(line.text || '').trim()
     if (!text) continue
     const item = { text, centerY: y + h / 2, x, y, w, h }
-    if (x / Math.max(1, imageWidth) >= 0.82) effects.push(item)
+    if (x / Math.max(1, imageWidth) >= effectX) effects.push(item)
     else names.push(item)
   }
   // OCR sometimes wraps one long candidate name into two nearby lines. Candidate
@@ -230,8 +198,8 @@ export function buildCandidateRows(lines, imageWidth, imageHeight, ignoreCase = 
  * grouping above, then apply the same noise cleanup as the per-row parser so
  * icon fragments and stray digits between CJK characters do not break names.
  */
-export function buildWholeListCandidateRows(lines, imageWidth, imageHeight, ignoreCase = false) {
-  return buildCandidateRows(lines, imageWidth, imageHeight, ignoreCase).map((row) => {
+export function buildWholeListCandidateRows(lines, imageWidth, imageHeight, ignoreCase = false, layout = CANDIDATE_LAYOUTS.veyra) {
+  return buildCandidateRows(lines, imageWidth, imageHeight, ignoreCase, layout).map((row) => {
     const nameText = sanitizeBandName([row.nameText])
     const nameNorm = compact(nameText, ignoreCase)
     return {
@@ -378,6 +346,28 @@ function normalizeNumber(value, fallback, min, max, label) {
   return n
 }
 
+/**
+ * Normalize the manual window-size override. Either dimension may be supplied;
+ * the other is derived so the client area always stays exactly 16:9. Width is
+ * preferred when both are present.
+ */
+function normalizeWindowSize(width, height) {
+  const hasWidth = width !== undefined && width !== null && width !== ''
+  const hasHeight = height !== undefined && height !== null && height !== ''
+  if (!hasWidth && !hasHeight) throw new ServiceError('invalid_settings', '请填写窗口宽度或高度')
+  let w, h
+  if (hasWidth) {
+    w = Math.round(Number(width))
+    if (!Number.isFinite(w) || w < 640 || w > 3840) throw new ServiceError('invalid_settings', '窗口宽度需在 640 到 3840 之间')
+    h = Math.round(w * 9 / 16)
+  } else {
+    h = Math.round(Number(height))
+    if (!Number.isFinite(h) || h < 360 || h > 2160) throw new ServiceError('invalid_settings', '窗口高度需在 360 到 2160 之间')
+    w = Math.round(h * 16 / 9)
+  }
+  return { width: w, height: h }
+}
+
 function normalizeRoi(roi) {
   if (roi === null || roi === undefined) return null
   if (!Array.isArray(roi) || roi.length !== 4) throw new ServiceError('invalid_settings', 'roi must be an array of 4 normalized numbers')
@@ -404,7 +394,7 @@ function mergeLoadedSettings(raw) {
     }
   }
   if (raw.input && typeof raw.input === 'object') {
-    if (raw.input.mode === 'veyra-key' || raw.input.mode === 'key') merged.input.mode = raw.input.mode
+    if (raw.input.mode === 'veyra-key' || raw.input.mode === 'peasyo-key' || raw.input.mode === 'key') merged.input.mode = raw.input.mode
     if (Number.isInteger(Number(raw.input.keyVk))) merged.input.keyVk = Math.max(1, Math.min(254, Number(raw.input.keyVk)))
     if (typeof raw.input.autoArm === 'boolean') merged.input.autoArm = raw.input.autoArm
   }
@@ -433,6 +423,13 @@ function mergeLoadedSettings(raw) {
       if (raw.timing[key] !== undefined && Number.isFinite(Number(raw.timing[key]))) merged.timing[key] = Number(raw.timing[key])
     }
   }
+  if (raw.window && typeof raw.window === 'object') {
+    try {
+      const hasWidth = raw.window.width !== undefined && raw.window.width !== null && raw.window.width !== ''
+      const hasHeight = raw.window.height !== undefined && raw.window.height !== null && raw.window.height !== ''
+      if (hasWidth || hasHeight) merged.window = normalizeWindowSize(raw.window.width, raw.window.height)
+    } catch { /* keep the 1920x1080 default for damaged settings */ }
+  }
   return merged
 }
 
@@ -441,6 +438,8 @@ export class AutopilotService {
     this.pluginDir = options.pluginDir
     this.dataDir = options.dataDir
     this.helperPath = options.helperPath || path.join(this.pluginDir, 'bin', 'win-x64-v2', 'Ps5LoopHelper.exe')
+    // Optional override used by tests; defaults to %APPDATA%\peasyo4desk\config.json.
+    this.peasyoConfigPath = options.peasyoConfigPath || null
     this.paths = {
       settings: path.join(this.dataDir, 'settings.json'),
       previewDir: path.join(this.dataDir, 'previews'),
@@ -492,7 +491,8 @@ export class AutopilotService {
     return {
       status: 'idle', reason: null, message: '尚未开始', runId: null, startedAt: null, finishedAt: null,
       attempts: 0, maxAttempts: 0, timeoutMinutes: 0, deadlineAt: null, nextAttemptAt: null,
-      latestShot: null, lastAttempt: null, lastTest: null, input: null, targetState: null, veyra: null,
+      latestShot: null, lastAttempt: null, lastTest: null, input: null, targetState: null,
+      software: null, layout: null, veyra: null, peasyo: null,
       helperError: null, stopping: false, settingsDirtyHint: null,
     }
   }
@@ -536,22 +536,36 @@ export class AutopilotService {
     let targetState = null
     let helperError = null
     let veyra = null
+    let peasyo = null
+    const software = this.settings.target ? detectSoftware(this.settings.target.processName) : null
     if (this.settings.target) {
       try {
         targetState = await this.helper.call('state', { hwnd: this.settings.target.hwnd }, 6000)
       } catch (error) {
         helperError = error?.message || String(error)
       }
-      try {
-        veyra = await this.getVeyraReadiness(this.settings.target)
-      } catch (error) {
-        veyra = { applicable: true, ready: false, error: error?.message || String(error) }
+      if (software === 'veyra') {
+        try {
+          veyra = await this.getVeyraReadiness(this.settings.target)
+        } catch (error) {
+          veyra = { applicable: true, ready: false, error: error?.message || String(error) }
+        }
+      }
+      if (software === 'peasyo') {
+        try {
+          peasyo = this.getPeasyoReadiness(this.settings.target)
+        } catch (error) {
+          peasyo = { applicable: true, ready: false, reason: 'check_failed', error: error?.message || String(error) }
+        }
       }
     }
     const state = clone(this.state)
     state.targetState = targetState
     state.helperError = helperError
+    state.software = software
+    state.layout = this.#activeLayout().name
     state.veyra = veyra
+    state.peasyo = peasyo
     state.logs = clone(this.logs.slice(-80))
     state.settings = clone(this.settings)
     state.preview = clone(this.previewMeta)
@@ -568,9 +582,12 @@ export class AutopilotService {
       throw this.#errorPayload(error)
     }
     let veyra = null
+    let peasyo = null
     const veyraWindow = windows.find((w) => w.isVeyra)
     if (veyraWindow) veyra = await this.getVeyraReadiness(veyraWindow)
-    return { windows, veyra }
+    const peasyoWindow = windows.find((w) => w.isPeaSyo || detectSoftware(w.processName) === 'peasyo')
+    if (peasyoWindow) peasyo = this.getPeasyoReadiness(peasyoWindow)
+    return { windows, veyra, peasyo }
   }
 
   async getVeyraReadiness(target) {
@@ -601,6 +618,46 @@ export class AutopilotService {
     }
   }
 
+  #loadPeasyoConfig() {
+    return loadPeasyoConfig(this.peasyoConfigPath || null)
+  }
+
+  /**
+   * PeaSyo4Desk maps keyboard keys to PlayStation buttons in
+   * settings.input_mousekeyboard_maping; PlayStation Cross (×) is the action "A".
+   * The stream page reads the latest mapping live, so re-reading config.json on
+   * every check picks up changes made in PeaSyo's settings without a restart.
+   */
+  getPeasyoReadiness(target) {
+    if (detectSoftware(target?.processName) !== 'peasyo') {
+      return { applicable: false, ready: false, reason: 'not_peasyo' }
+    }
+    const loaded = this.#loadPeasyoConfig()
+    const base = {
+      applicable: true, ready: false, enabled: false, action: PEASYO_CROSS_ACTION,
+      configPath: loaded.configPath || null, resolution: null, keys: [], usableKeys: [],
+      vk: 0, modifiers: 0, keyLabel: '',
+    }
+    if (!loaded.config) return { ...base, reason: loaded.reason || 'config_not_found' }
+    const resolution = Number(loaded.config.settings?.resolution) || null
+    const mapping = resolvePeasyoMapping(loaded.config)
+    if (!mapping.vk) return { ...base, resolution, keys: mapping.keys, reason: 'cross_unbound' }
+    return {
+      ...base, ready: true, enabled: true, resolution, reason: 'ready',
+      keys: mapping.keys, usableKeys: mapping.usableKeys, key: mapping.chosenKey,
+      vk: mapping.vk, keyLabel: vkLabel(mapping.vk),
+    }
+  }
+
+  /**
+   * Detection layout for the current target. Veyra and PeaSyo each keep their
+   * own normalized layout; the choice depends only on the software, never on the
+   * stream resolution or window size.
+   */
+  #activeLayout() {
+    return layoutForTarget(this.settings.target)
+  }
+
   async selectTarget(hwnd) {
     this.#assertNotBusy()
     const wanted = String(hwnd ?? '')
@@ -614,6 +671,15 @@ export class AutopilotService {
       processPath: String(win.processPath || ''), title: String(win.title || ''),
     }
     this.settings.target = nextTarget
+    // Auto-select the matching injection scheme; an explicit direct-key mode is kept.
+    const software = detectSoftware(nextTarget.processName)
+    if (this.settings.input.mode !== 'key') {
+      const autoMode = software === 'peasyo' ? 'peasyo-key' : software === 'veyra' ? 'veyra-key' : this.settings.input.mode
+      if (autoMode !== this.settings.input.mode) {
+        this.#appendLog('info', `已按目标软件切换按键方案：${autoMode}`)
+        this.settings.input.mode = autoMode
+      }
+    }
     if (!same) {
       this.state = this.#freshState()
       this.settings.detection.roi = null
@@ -637,7 +703,7 @@ export class AutopilotService {
     if (patch.input !== undefined) {
       if (typeof patch.input !== 'object' || patch.input === null) throw new ServiceError('invalid_settings', '按键设置无效')
       if (patch.input.mode !== undefined) {
-        if (patch.input.mode !== 'veyra-key' && patch.input.mode !== 'key') throw new ServiceError('invalid_settings', '按键模式无效')
+        if (patch.input.mode !== 'veyra-key' && patch.input.mode !== 'peasyo-key' && patch.input.mode !== 'key') throw new ServiceError('invalid_settings', '按键模式无效')
         next.input.mode = patch.input.mode
       }
       if (patch.input.keyVk !== undefined) next.input.keyVk = Math.round(normalizeNumber(patch.input.keyVk, next.input.keyVk, 1, 254, '虚拟键码'))
@@ -688,6 +754,11 @@ export class AutopilotService {
       if (t.maxAttempts !== undefined) next.timing.maxAttempts = Math.round(normalizeNumber(t.maxAttempts, next.timing.maxAttempts, 0, 1000000, '最大尝试次数'))
       if (t.timeoutMinutes !== undefined) next.timing.timeoutMinutes = Math.round(normalizeNumber(t.timeoutMinutes, next.timing.timeoutMinutes, 1, 1440, '最长运行分钟数'))
     }
+    if (patch.window !== undefined) {
+      if (typeof patch.window !== 'object' || patch.window === null) throw new ServiceError('invalid_settings', '窗口尺寸设置无效')
+      // Always normalize to 16:9: width wins when both are provided, height derives it otherwise.
+      next.window = normalizeWindowSize(patch.window.width, patch.window.height)
+    }
     this.settings = next
     this.#saveSettings()
     return this.settings
@@ -733,16 +804,29 @@ export class AutopilotService {
     return { targets }
   }
 
+  /**
+   * Pick the injection scheme for the current target. Unless the user explicitly
+   * chose direct keyboard mode, the scheme follows the selected software:
+   * Veyra → Veyra keyboard/mouse takeover, PeaSyo → PeaSyo's keyboard mapping.
+   */
+  #effectiveInputMode() {
+    const input = this.settings.input
+    if (input.mode === 'key') return 'key'
+    const software = detectSoftware(this.settings.target?.processName)
+    if (software === 'peasyo') return 'peasyo-key'
+    if (software === 'veyra') return 'veyra-key'
+    if (input.mode === 'peasyo-key') throw new ServiceError('not_peasyo', '当前选择的不是 PeaSyo 窗口；请选择 Veyra 或 PeaSyo 窗口')
+    throw new ServiceError('not_veyra', '当前选择的不是 Veyra 或 PeaSyo 窗口；请选择其中一个，或把按键方式改为“直接键盘按键”')
+  }
+
   #validateInputForStart() {
     const input = this.settings.input
-    if (input.mode === 'key') {
+    const mode = this.#effectiveInputMode()
+    if (mode === 'key') {
       if (input.keyVk < 1 || input.keyVk > 254) throw new ServiceError('invalid_settings', '虚拟键码无效')
-      return { vk: input.keyVk, modifiers: 0, veyra: false, keyLabel: vkLabel(input.keyVk) }
+      return { mode, vk: input.keyVk, modifiers: 0, veyra: false, peasyo: false, keyLabel: vkLabel(input.keyVk) }
     }
-    if (!this.settings.target || !/^veyra(_qml_ui)?$/i.test(String(this.settings.target.processName || ''))) {
-      throw new ServiceError('not_veyra', '当前选择的不是 Veyra 窗口；请选择 Veyra，或把按键方式改为“直接键盘按键”')
-    }
-    return null
+    return { mode }
   }
 
   #roiForHelper() {
@@ -760,13 +844,44 @@ export class AutopilotService {
     }
   }
 
+  /**
+   * Force the target window's client area to the configured 16:9 size before
+   * any capture. Both Veyra and PeaSyo go through this path, so the normalized
+   * detection layouts are stable regardless of how the user left the window.
+   */
+  async #ensureWindow16x9(hwnd, timeout = 8000) {
+    const software = detectSoftware(this.settings.target?.processName)
+    if (software !== 'veyra' && software !== 'peasyo') return null
+    const width = Number(this.settings.window?.width) || 1920
+    const height = Number(this.settings.window?.height) || 1080
+    let result
+    try {
+      result = await this.helper.call('ensureAspect', { hwnd, ratio: '16:9', clientWidth: width, clientHeight: height }, timeout)
+    } catch (error) {
+      const err = this.#errorPayload(error)
+      throw new ServiceError('window_resize_failed', `无法把目标窗口客户区调整为 16:9（${width}×${height}）：${err.message}`, 400)
+    }
+    const after = result?.after
+    if (result?.resized) {
+      this.#appendLog('info', `已将 ${this.settings.target.processName} 窗口客户区调整为 16:9（${after?.clientW ?? width}×${after?.clientH ?? height}）`)
+    } else if (after && (Math.abs(Number(after.aspect) - 16 / 9) > 0.01
+      || Math.abs(Number(after.clientW) - width) > 2 || Math.abs(Number(after.clientH) - height) > 2)) {
+      this.#appendLog('warn', `目标窗口客户区为 ${after.clientW}×${after.clientH}（请求 ${width}×${height}），可能受屏幕可用区域限制`)
+    }
+    return result
+  }
+
   async #captureInto(filePath) {
     const hwnd = this.settings.target?.hwnd
     if (!hwnd) throw new ServiceError('target_required', '请先选择目标窗口')
     try {
-      return await this.helper.call('capture', { hwnd, out: filePath }, 12000)
+      await this.#ensureWindow16x9(hwnd)
+      const args = { hwnd, out: filePath }
+      // PeaSyo's window has a title bar; capture only the 16:9 client frame.
+      if (detectSoftware(this.settings.target?.processName) === 'peasyo') args.client = true
+      return await this.helper.call('capture', args, 12000)
     } catch (error) {
-      throw this.#errorPayload(error)
+      throw error instanceof ServiceError ? error : this.#errorPayload(error)
     }
   }
 
@@ -829,7 +944,7 @@ export class AutopilotService {
     return await this.getState()
   }
 
-  #pickRecoveredEffect(lines, ignoreCase, row, width, height) {
+  #pickRecoveredEffect(lines, ignoreCase, row, width, height, layout = CANDIDATE_LAYOUTS.veyra) {
     for (const line of lines || []) {
       const raw = String(line?.text || '').trim()
       if (!raw) continue
@@ -838,7 +953,7 @@ export class AutopilotService {
       const bounds = Array.isArray(line.bounds) ? line.bounds.map(Number) : null
       if (bounds && bounds.length === 4 && bounds.every(Number.isFinite)) {
         const centerY = bounds[1] + bounds[3] / 2
-        if (bounds[0] / width < 0.82) continue
+        if (bounds[0] / width < Number(layout?.effectX || 0.82)) continue
         // The recovered effect must sit just below this row's name, not in a
         // neighbouring row.
         if (centerY - row.centerY < height * 0.015 || centerY - row.centerY > height * 0.095) continue
@@ -854,7 +969,7 @@ export class AutopilotService {
    * padded full-row passes (English first, then Chinese), followed by a
    * contrast-enhanced 2x effect-column pass for numeric percentages.
    */
-  async #recoverMissingEffects(shotPath, res, rows, ignoreCase) {
+  async #recoverMissingEffects(shotPath, res, rows, ignoreCase, layout = CANDIDATE_LAYOUTS.veyra) {
     const width = Number(res.imageWidth) || 1600, height = Number(res.imageHeight) || 900
     const unit = height / 900
     for (const row of rows) {
@@ -867,11 +982,11 @@ export class AutopilotService {
       if (y1 - y0 > 10) {
         // Start at the name column, not the whole right half: including the
         // left part of the list makes the recognizer lose short grades like "B-".
-        const roi = [0.575, y0 / height, 0.425, (y1 - y0) / height].map((value) => value.toFixed(5)).join(',')
+        const roi = [layout.x0, y0 / height, layout.x1 - layout.x0, (y1 - y0) / height].map((value) => value.toFixed(5)).join(',')
         for (const lang of ['en-US', 'zh-Hans-CN']) {
           try {
             const band = await this.helper.call('ocr', { image: shotPath, lang, roi, pad: 40 }, 15000)
-            effectText = this.#pickRecoveredEffect(band.lines, ignoreCase, row, width, height)
+            effectText = this.#pickRecoveredEffect(band.lines, ignoreCase, row, width, height, layout)
           } catch { }
           if (effectText) break
         }
@@ -880,12 +995,12 @@ export class AutopilotService {
         const ey0 = Math.max(0.30 * height, top + 20 * unit)
         const ey1 = Math.min(0.92 * height, bottom + 65 * unit)
         if (ey1 - ey0 > 8) {
-          const roi = [0.85, ey0 / height, 0.12, (ey1 - ey0) / height].map((value) => value.toFixed(5)).join(',')
+          const roi = [layout.effectX0, ey0 / height, layout.x1 - layout.effectX0, (ey1 - ey0) / height].map((value) => value.toFixed(5)).join(',')
           try {
             const band = await this.helper.call('ocr', {
               image: shotPath, lang: 'en-US', roi, pad: 40, scale: 2, grayscale: true, contrast: true,
             }, 15000)
-            effectText = this.#pickRecoveredEffect(band.lines, ignoreCase, row, width, height)
+            effectText = this.#pickRecoveredEffect(band.lines, ignoreCase, row, width, height, layout)
           } catch { }
         }
       }
@@ -910,28 +1025,29 @@ export class AutopilotService {
       // with effects configured, each row must keep its own effect box OCR.
       const scanMode = d.wholeList === true && targets.every((target) => !target.effect) ? 'whole-list' : 'per-row'
       const rows = []
+      const layout = this.#activeLayout()
       try {
         if (scanMode === 'whole-list') {
-          const top = CANDIDATE_ROW_LAYOUT[0].y0
-          const bottom = CANDIDATE_ROW_LAYOUT[CANDIDATE_ROW_LAYOUT.length - 1].y1
-          const roi = [CANDIDATE_BAND_X0, top, CANDIDATE_BAND_X1 - CANDIDATE_BAND_X0, bottom - top]
+          const top = layout.rows[0].y0
+          const bottom = layout.rows[layout.rows.length - 1].y1
+          const roi = [layout.x0, top, layout.x1 - layout.x0, bottom - top]
             .map((value) => value.toFixed(5)).join(',')
           const lang = d.ocrLanguage === 'en-US' ? 'en-US' : 'zh-Hans-CN'
           const wholeOcr = await this.helper.call('ocr', { image: shotPath, lang, roi, pad: 40 }, 15000)
           rows.push(...buildWholeListCandidateRows(
-            wholeOcr.lines, Number(wholeOcr.imageWidth) || 1600, Number(wholeOcr.imageHeight) || 900, d.ignoreCase,
+            wholeOcr.lines, Number(wholeOcr.imageWidth) || 1600, Number(wholeOcr.imageHeight) || 900, d.ignoreCase, layout,
           ))
         } else {
           // Recognize every candidate band independently. Each effect therefore
           // belongs to the row it was cropped from by construction; there is no
           // cross-row coordinate pairing to mis-assign values.
-          for (let index = 0; index < CANDIDATE_ROW_LAYOUT.length; index++) {
-            const band = CANDIDATE_ROW_LAYOUT[index]
+          for (let index = 0; index < layout.rows.length; index++) {
+            const band = layout.rows[index]
             const height = band.y1 - band.y0
             // Separate fixed boxes for the name and the right-aligned effect.
-            const nameRoi = [CANDIDATE_BAND_X0, band.y0, 0.865 - CANDIDATE_BAND_X0, height].map((value) => value.toFixed(5)).join(',')
-            const effectRoi = [0.865, band.y0, CANDIDATE_BAND_X1 - 0.865, height].map((value) => value.toFixed(5)).join(',')
-            const rowRoi = [CANDIDATE_BAND_X0, band.y0, CANDIDATE_BAND_X1 - CANDIDATE_BAND_X0, height].map((value) => value.toFixed(5)).join(',')
+            const nameRoi = [layout.x0, band.y0, layout.nameX1 - layout.x0, height].map((value) => value.toFixed(5)).join(',')
+            const effectRoi = [layout.effectX0, band.y0, layout.x1 - layout.effectX0, height].map((value) => value.toFixed(5)).join(',')
+            const rowRoi = [layout.x0, band.y0, layout.x1 - layout.x0, height].map((value) => value.toFixed(5)).join(',')
             const nameOcr = await this.helper.call('ocr', { image: shotPath, lang: 'zh-Hans-CN', roi: nameRoi, pad: 40 }, 15000)
             // The full row band gives the clearest read for numeric effects and
             // gives the recognizer text context; fall back to an effect-only box
@@ -1035,13 +1151,48 @@ export class AutopilotService {
     const target = this.settings.target
     const hwnd = target.hwnd
     const signal = runCtx.controller.signal
+    const mode = input.mode
     try {
-      if (this.settings.input.mode === 'key') {
+      // Both Veyra and PeaSyo must be forced to the configured 16:9 size before
+      // any input or capture, so the normalized detection layout stays valid.
+      await this.#ensureWindow16x9(hwnd)
+      if (mode === 'key') {
         await this.helper.call('activate', { hwnd }, 12000)
-        const info = { vk: input.vk, modifiers: input.modifiers, veyra: false, armed: false, keyLabel: input.keyLabel, autoArm: false }
+        await sleep(350, signal)
+        if (signal.aborted) throw new ServiceError('cancelled', '已取消', 409)
+        const info = { vk: input.vk, modifiers: input.modifiers, veyra: false, peasyo: false, armed: false, keyLabel: input.keyLabel, autoArm: false }
         this.state.input = { mode: 'key', keyLabel: input.keyLabel, vk: input.vk }
         this.#appendLog('info', `已把 ${target.processName} 切到前台；将发送按键 ${input.keyLabel}`)
         return info
+      }
+      if (mode === 'peasyo-key') {
+        // PeaSyo exposes no "takeover" mode: its stream page maps keys to
+        // controller buttons continuously while the window is focused. We only
+        // need to resolve which key currently maps to Cross (action "A") and
+        // bring the window to the foreground; there is nothing to release at the end.
+        const readiness = this.getPeasyoReadiness(target)
+        if (!readiness.ready) {
+          const detail = readiness.reason === 'config_not_found'
+            ? '没有找到 PeaSyo 的配置文件（%APPDATA%\\peasyo4desk\\config.json），无法确认 × 对应的键盘按键。请确认 PeaSyo 已正常启动并完成过设置。'
+            : readiness.reason === 'config_unreadable'
+              ? 'PeaSyo 的配置文件无法解析，无法确认 × 对应的键盘按键。请在 PeaSyo 设置里重新绑定一次按键。'
+              : readiness.reason === 'cross_unbound'
+                ? 'PeaSyo 的键盘映射里没有可用的按键绑定到手柄 ×（Cross，PeaSyo 设置里显示为 A/Cross）。请在 PeaSyo 设置 → 键盘映射里给 Cross 绑定一个键（例如 K）。'
+                : 'PeaSyo 的键盘映射当前不可用。'
+          throw new ServiceError('peasyo_not_ready', detail, 400)
+        }
+        await this.helper.call('activate', { hwnd }, 12000)
+        // Give the Electron renderer a moment after focus changes so the first
+        // mapped key is not swallowed by window activation.
+        await sleep(450, signal)
+        if (signal.aborted) throw new ServiceError('cancelled', '已取消', 409)
+        const resolved = {
+          vk: readiness.vk, modifiers: 0, veyra: false, peasyo: true, armed: false,
+          keyLabel: readiness.keyLabel, autoArm: false, peasyoKey: readiness.key,
+        }
+        this.state.input = { mode: 'peasyo-key', keyLabel: readiness.keyLabel, vk: readiness.vk }
+        this.#appendLog('info', `已把 ${target.processName} 切到前台；将发送 ${resolved.keyLabel}（PeaSyo 键盘映射 ×，Cross/A）`)
+        return resolved
       }
       const readiness = await this.getVeyraReadiness(target)
       if (!readiness.ready) {
@@ -1054,7 +1205,7 @@ export class AutopilotService {
               : 'Veyra 的键鼠映射当前不可用。'
         throw new ServiceError('veyra_not_ready', detail, 400)
       }
-      const resolved = { vk: readiness.vk, modifiers: readiness.modifiers, veyra: true, armed: false, keyLabel: readiness.keyLabel, autoArm: this.settings.input.autoArm !== false }
+      const resolved = { vk: readiness.vk, modifiers: readiness.modifiers, veyra: true, peasyo: false, armed: false, keyLabel: readiness.keyLabel, autoArm: this.settings.input.autoArm !== false }
       this.state.input = { mode: 'veyra-key', keyLabel: resolved.keyLabel, vk: resolved.vk, autoArm: resolved.autoArm }
 
       if (!resolved.autoArm) {
@@ -1127,7 +1278,7 @@ export class AutopilotService {
       deadlineAt: new Date(runCtx.deadlineAt).toISOString(), timeoutMinutes: this.settings.timing.timeoutMinutes,
       maxAttempts: this.settings.timing.maxAttempts, message: '正在确认目标窗口与输入方式…',
     }
-    this.#appendLog('info', `开始运行：目标 ${this.settings.target.processName} · ${this.settings.target.title}`)
+    this.#appendLog('info', `开始运行：目标 ${this.settings.target.processName} · ${this.settings.target.title}（检测布局 ${this.#activeLayout().label}，窗口客户区 ${this.settings.window.width}×${this.settings.window.height}）`)
     let input
     try {
       input = await this.#prepareInput(runCtx)
@@ -1135,7 +1286,7 @@ export class AutopilotService {
       runCtx.input = input
       if (input.veyra && input.armed) runCtx.veyraArmed = true
       this.state.status = 'running'
-      this.state.message = input.veyra ? '正在循环：按 × → 等待画面 → 检测' : '正在循环：发送按键 → 等待画面 → 检测'
+      this.state.message = input.veyra || input.peasyo ? '正在循环：按 × → 等待画面 → 检测' : '正在循环：发送按键 → 等待画面 → 检测'
       this.#appendLog('info', '循环已启动。命中目标、超限、窗口失去前台或手动停止时都会结束。')
     } catch (error) {
       const err = this.#errorPayload(error)
@@ -1189,7 +1340,7 @@ export class AutopilotService {
 
       let shot
       try {
-        shot = await this.helper.call('capture', { hwnd, out: this.paths.latest }, 12000)
+        shot = await this.#captureInto(this.paths.latest)
       } catch (error) {
         if (signal.aborted) return await this.#finishRun(runCtx, 'stopped', 'user', '已由用户停止')
         return await this.#finishWithError(runCtx, error, 'capture')

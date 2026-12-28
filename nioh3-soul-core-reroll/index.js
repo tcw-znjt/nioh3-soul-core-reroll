@@ -68,7 +68,8 @@ function compactState(state) {
     startedAt: state.startedAt, finishedAt: state.finishedAt, attempts: state.attempts,
     maxAttempts: state.maxAttempts, timeoutMinutes: state.timeoutMinutes, deadlineAt: state.deadlineAt,
     nextAttemptAt: state.nextAttemptAt, input: state.input, targetState: state.targetState,
-    veyra: state.veyra, lastAttempt: state.lastAttempt, lastTest: state.lastTest,
+    software: state.software, layout: state.layout, veyra: state.veyra, peasyo: state.peasyo,
+    lastAttempt: state.lastAttempt, lastTest: state.lastTest,
     latestShot: state.latestShot, preview: state.preview, template: state.template,
     helperError: state.helperError, stopping: state.stopping,
     logs: state.logs.slice(-8),
@@ -80,7 +81,7 @@ function createTool(service) {
     name: TOOL_NAME,
     host: 'independent',
     timeoutMs: 60000,
-    description: 'Inspect and control the Nioh 3 soul-core reroll helper streamed through Veyra (PS5). The loop presses the mapped PS5 X key through Veyra first, captures the target window, reads the five candidate rows with per-row name/effect OCR, and stops with a desktop notification on a normal hit or a safety review stop. start sends real input to the foreground target; preview, test_detection and status do not press any key.',
+    description: 'Inspect and control the Nioh 3 soul-core reroll helper streamed through Veyra or PeaSyo4Desk (PS5). The target window is resized to the configured 16:9 client size (default 1920x1080), then the loop presses the mapped PS5 Cross/X key (Veyra keyboard-mouse takeover or PeaSyo keyboard mapping), captures the target frame, reads the five candidate rows with per-row name/effect OCR, and stops with a desktop notification on a normal hit or a safety review stop. start sends real input to the foreground target; preview, test_detection and status do not press any key.',
     parameters: {
       type: 'object',
       properties: {
@@ -90,7 +91,7 @@ function createTool(service) {
           description: 'status/test_detection/preview are read-only with respect to input; start actually presses the mapped key in the target window until a stop condition.',
         },
         hwnd: { type: 'string', description: 'Target top-level window handle from list_windows, as a decimal string.' },
-        settings: { type: 'object', description: 'Partial settings for update_settings: input, detection and timing objects. Detection template is set only with set_target_image.', additionalProperties: true },
+        settings: { type: 'object', description: 'Partial settings for update_settings: input, detection, timing and window objects (window: {width,height} in client pixels, always normalized to 16:9). Detection template is set only with set_target_image.', additionalProperties: true },
         previewId: { type: 'string', description: 'Preview id returned by capture_preview. Omit to use the current preview for set_target_image.' },
         roi: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: 'Normalized [x, y, width, height] rectangle in 0..1 coordinates.' },
       },
@@ -108,8 +109,8 @@ function createTool(service) {
       try {
         if (action === 'status') return compactState(await service.getState())
         if (action === 'list_windows') {
-          const { windows, veyra } = await service.listWindows()
-          return { windows: windows.map((w) => ({ hwnd: w.hwnd, pid: w.pid, processName: w.processName, title: w.title, isForeground: w.isForeground, isVeyra: w.isVeyra, minimized: w.minimized })), veyra }
+          const { windows, veyra, peasyo } = await service.listWindows()
+          return { windows: windows.map((w) => ({ hwnd: w.hwnd, pid: w.pid, processName: w.processName, title: w.title, isForeground: w.isForeground, isVeyra: w.isVeyra, isPeaSyo: w.isPeaSyo, minimized: w.minimized })), veyra, peasyo }
         }
         if (action === 'select_target') return compactState(await service.selectTarget(args?.hwnd))
         if (action === 'update_settings') return compactState(await service.updateSettings(args?.settings))

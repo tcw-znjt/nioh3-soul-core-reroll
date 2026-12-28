@@ -5,18 +5,28 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  AutopilotService, CANDIDATE_ROW_LAYOUT, buildCandidateRows, buildWholeListCandidateRows, matchCandidateRows,
+  AutopilotService, CANDIDATE_LAYOUTS, CANDIDATE_ROW_LAYOUT, buildCandidateRows, buildWholeListCandidateRows, matchCandidateRows,
   normalizeEffectText, parseCandidateRowBoxes, splitLegacyTargetLine,
 } from '../lib/service.js'
 
 const pluginDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const BAND_Y = [331, 432, 532, 632, 732]
+// Mock frame is 1600x900; coordinates follow the shared full-frame layout
+// (CANDIDATE_LAYOUTS.veyra) normalized to it.
+const LAYOUT = CANDIDATE_LAYOUTS.veyra
+const FRAME_W = 1600
+const FRAME_H = 900
+const BAND_Y = LAYOUT.rows.map((band) => Math.round((band.y0 + 0.013) * FRAME_H))
+const NAME_X = Math.round(0.39 * FRAME_W)
+const NAME_W = Math.round(0.185 * FRAME_W)
+const EFFECT_X = Math.round(0.592 * FRAME_W)
+const EFFECT_W = Math.round(0.04 * FRAME_W)
+const EFFECT_DY = 28
 
 function linesFor(rows) {
   const lines = []
   rows.forEach((row, index) => {
-    lines.push({ text: row.name.split('').join(' '), bounds: [945, BAND_Y[index], 290, 27] })
-    if (row.effect) lines.push({ text: row.effect, bounds: [1420, BAND_Y[index] + 42, 79, 22] })
+    lines.push({ text: row.name.split('').join(' '), bounds: [NAME_X, BAND_Y[index], NAME_W, 20] })
+    if (row.effect) lines.push({ text: row.effect, bounds: [EFFECT_X, BAND_Y[index] + EFFECT_DY, EFFECT_W, 17] })
   })
   return lines
 }
@@ -31,33 +41,36 @@ function bandFromRoi(roi) {
 function makeOcrHandler(rowsForFrame) {
   let frame = -1
   return (args) => {
-    const [, , width, height] = String(args.roi).split(',').map(Number)
+    const [rx, , width, height] = String(args.roi).split(',').map(Number)
     const rowsNow = () => typeof rowsForFrame === 'function' ? rowsForFrame(frame) : rowsForFrame
     // Whole candidate list: the ROI spans all five bands, so one call covers everything.
-    if (height > 0.5) {
+    if (height > 0.3) {
       if (args.lang === 'zh-Hans-CN') frame++
       const rows = rowsNow()
       const out = args.lang === 'zh-Hans-CN' && rows ? linesFor(rows) : []
-      return { imageWidth: 1600, imageHeight: 900, lines: out, text: out.map((line) => line.text).join('\n') }
+      return { imageWidth: FRAME_W, imageHeight: FRAME_H, lines: out, text: out.map((line) => line.text).join('\n') }
     }
     const band = bandFromRoi(args.roi)
-    if (band === 0 && args.lang === 'zh-Hans-CN' && Math.abs(width - 0.29) < 0.01) frame++
+    const isNameBox = Math.abs(width - (LAYOUT.nameX1 - LAYOUT.x0)) < 0.02 && rx < (LAYOUT.x0 + LAYOUT.nameX1) / 2
+    const isRowBox = Math.abs(width - (LAYOUT.x1 - LAYOUT.x0)) < 0.02
+    const isEffectBox = Math.abs(rx - LAYOUT.effectX0) < 0.01
+    if (band === 0 && args.lang === 'zh-Hans-CN' && isNameBox) frame++
     const rows = rowsNow()
     const row = rows?.[band] || null
     const out = []
     if (row) {
       const y = BAND_Y[band]
-      const nameLine = { text: row.name.split('').join(' '), bounds: [945, y, 290, 27] }
-      const effectLine = row.effect ? { text: row.effect, bounds: [1420, y + 42, 79, 22] } : null
+      const nameLine = { text: row.name.split('').join(' '), bounds: [NAME_X, y, NAME_W, 20] }
+      const effectLine = row.effect ? { text: row.effect, bounds: [EFFECT_X, y + EFFECT_DY, EFFECT_W, 17] } : null
       if (args.lang === 'zh-Hans-CN') {
-        if (width > 0.4) out.push(nameLine, ...(effectLine ? [effectLine] : []))
-        else if (width > 0.2) out.push(nameLine)
-        else if (effectLine) out.push(effectLine)
-      } else if (width < 0.2 || width > 0.4) {
+        if (isRowBox) out.push(nameLine, ...(effectLine ? [effectLine] : []))
+        else if (isNameBox) out.push(nameLine)
+        else if (isEffectBox && effectLine) out.push(effectLine)
+      } else if (isRowBox || isEffectBox) {
         if (effectLine) out.push(effectLine)
       }
     }
-    return { imageWidth: 1600, imageHeight: 900, lines: out, text: out.map((line) => line.text).join('\n') }
+    return { imageWidth: FRAME_W, imageHeight: FRAME_H, lines: out, text: out.map((line) => line.text).join('\n') }
   }
 }
 
@@ -191,9 +204,9 @@ test('legacy free-text target splits into name and effect', () => {
 
 test('whole-list rows clean icon noise and match name-only targets', () => {
   const rows = buildWholeListCandidateRows([
-    { text: '敌 人 的 0 风 状 态 累 积', bounds: [976, 622, 263, 33] },
-    { text: '厶 守 护 灵 技 的 伤 害', bounds: [934, 721, 234, 32] },
-    { text: '+ 2 ． 8 ％', bounds: [1413, 780, 79, 23] },
+    { text: '敌 人 的 0 风 状 态 累 积', bounds: [630, 420, 250, 30] },
+    { text: '厶 守 护 灵 技 的 伤 害', bounds: [630, 500, 230, 30] },
+    { text: '+ 2 ． 8 ％', bounds: [940, 540, 60, 20] },
   ], 1600, 900, true)
   assert.equal(rows.length, 2)
   assert.equal(rows[0].nameText, '敌人的风状态累积')
@@ -233,7 +246,7 @@ test('state machine: whole-list OCR reads the list in one pass for name-only tar
     const ocrCalls = calls.filter((call) => call.cmd === 'ocr')
     assert.equal(ocrCalls.length, 1)
     const roi = String(ocrCalls[0].args.roi).split(',').map(Number)
-    assert.ok(roi[3] > 0.5)
+    assert.ok(roi[3] > 0.3)
     assert.equal(state.lastAttempt.scanMode, 'whole-list')
     assert.equal(state.lastAttempt.matched, true)
     assert.equal(calls.filter((call) => call.cmd === 'notify').length, 1)

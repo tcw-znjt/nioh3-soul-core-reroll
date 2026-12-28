@@ -1,8 +1,8 @@
 {
   "name": "@local/nioh3-soul-core-reroll",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "Nioh 3 soul-core affix helper streamed through Veyra on PS5: reroll the candidate list with mapped X, detect per-row entry name + effect or whole-list name-only targets, then stop and alert.",
+  "description": "Nioh 3 soul-core affix helper streamed through Veyra or PeaSyo4Desk on PS5: force the target window to 16:9 (default 1920x1080), reroll with mapped Cross/X (Veyra keyboard-mouse takeover or PeaSyo keyboard mapping), detect per-row entry name + effect or whole-list name-only targets, then stop and alert.",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -37,6 +37,7 @@
     }
   },
   "scripts": {
-    "check": "node --check index.js && node --check client.js && node --check lib/service.js && node --check lib/helper-client.js"
+    "check": "node --check index.js && node --check client.js && node --check lib/service.js && node --check lib/software.js && node --check lib/helper-client.js",
+    "test": "node --test tests/service.test.mjs tests/peasyo.test.mjs"
   }
 }

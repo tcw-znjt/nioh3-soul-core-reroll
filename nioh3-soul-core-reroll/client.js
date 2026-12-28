@@ -13,10 +13,10 @@ window.__ModuleLoader__.load({
     const zh = {
       nav: '仁王3刷魂核词条助手',
       title: '仁王3刷魂核词条助手',
-      subtitle: '配合 Veyra 的 PS5 串流，逐行识别《仁王3》魂核变化的候补词条与效果；自动按 × 刷新，命中目标后停止并提醒。',
+      subtitle: '配合 Veyra 或 PeaSyo4Desk 的 PS5 串流，逐行识别《仁王3》魂核变化的候补词条与效果；自动按 × 刷新，命中目标后停止并提醒。',
       localOnly: '本机运行',
       step1: '选择目标软件',
-      step1Hint: '选择正在显示游戏画面的 Veyra 窗口。启动时会自动将它切到前台。',
+      step1Hint: '选择正在显示游戏画面的 Veyra 或 PeaSyo4Desk 窗口。启动时会自动将它切到前台。',
       windowSelect: '运行中的窗口',
       refresh: '刷新进程',
       noWindows: '没有找到可用的可见窗口',
@@ -31,10 +31,20 @@ window.__ModuleLoader__.load({
       veyraMapping: '× 映射为 {key}',
       veyraDisabledHelp: 'Veyra 的键盘鼠标模拟未启用。请先在 Veyra 打开手柄面板（Ctrl+Alt+F1）→ 方式 → 键盘鼠标，点“开始键鼠控制”后重试。',
       veyraConfigMissing: '未找到 Veyra 的键鼠映射配置，无法确认 × 对应的按键。',
+      veyraConfigUnreadable: '无法读取 Veyra 的键鼠映射配置，无法确认 × 对应的按键。',
       veyraCrossUnbound: 'Veyra 的键鼠映射里尚未给 × 绑定按键。',
-      veyraNotVeyra: '当前版本通过 Veyra 的键鼠模拟发送 ×。请选择 Veyra 窗口。',
-      veyraNotSelected: '选择 Veyra 窗口后，这里会检查 × 的按键映射。',
       veyraCheckFailed: '无法检查 Veyra 状态：{error}',
+      targetNotSelected: '选择 Veyra 或 PeaSyo4Desk 窗口后，这里会检查 × 的按键映射。',
+      peasyoReady: 'PeaSyo4Desk 已就绪',
+      peasyoMapping: '× 映射为 {key}',
+      peasyoConfigMissing: '未找到 PeaSyo4Desk 的键盘映射配置文件，无法确认 × 对应的按键。',
+      peasyoConfigUnreadable: '无法读取 PeaSyo4Desk 的键盘映射配置文件，无法确认 × 对应的按键。',
+      peasyoCrossUnbound: 'PeaSyo4Desk 的键盘映射里还没有按键绑定到 ×（手柄 A 动作）。请在 PeaSyo4Desk 设置中为 × 绑定一个按键。',
+      peasyoCheckFailed: '无法检查 PeaSyo4Desk 状态：{error}',
+      peasyoNotReadyShort: 'PeaSyo4Desk 尚未就绪，请先确认键盘映射与 × 绑定。',
+      otherUnsupported: '当前只支持 Veyra 或 PeaSyo4Desk 的自动映射。请选择 Veyra 或 PeaSyo4Desk 窗口；如需直接发送键盘按键，请改用直接按键模式。',
+      otherDirectKey: '直接按键模式：将向前台窗口直接发送按键。',
+      otherUnsupportedShort: '当前目标不是 Veyra 或 PeaSyo4Desk，请选择受支持的窗口。',
       mappingLabel: '× 按键',
       step2: '设置目标词条',
       step2Hint: '每条目标分开填写候补列表里的词条名称和效果；效果可留空。关闭严格匹配时按部分文字包含匹配，开启后要求名称与效果完全一致。',
@@ -60,11 +70,16 @@ window.__ModuleLoader__.load({
       intervalMs: '未命中后间隔（毫秒）',
       maxAttempts: '最大尝试次数（0 = 不限）',
       timeoutMinutes: '最长运行（分钟）',
+      windowSize: '窗口尺寸',
+      windowWidth: '宽',
+      windowHeight: '高',
+      windowReset: '恢复默认',
+      windowSizeHint: '启动循环或试检当前画面时会自动把目标窗口客户区调整为该尺寸（默认 1920×1080，16:9）；Veyra 与 PeaSyo 都适用。修改宽或高时，另一边会按 16:9 自动换算。',
       autoArm: '开始时自动点击 Veyra 画面接管键鼠',
-      autoArmHint: '结束后会自动按 F1 释放键鼠，不占用你的鼠标键盘。',
+      autoArmHint: '仅对 Veyra 生效：结束后会自动按 F1 释放键鼠，不占用你的鼠标键盘。PeaSyo4Desk 无需接管或释放键鼠。',
       statusTitle: '运行状态',
       start: '开始循环',
-      starting: '正在接管…',
+      starting: '正在准备…',
       stop: '停止',
       stopping: '正在停止…',
       testing: '试检中…',
@@ -79,7 +94,7 @@ window.__ModuleLoader__.load({
       statusStopped: '已停止',
       statusError: '出错',
       idleMessage: '设置好目标词条后点击“开始循环”。',
-      disclaimer: '开始后 Veyra 会切到前台并接管键鼠。命中词条、达到次数/时间上限，或你切回本页使 Veyra 离开前台时，循环会立即停止。',
+      disclaimer: '开始后目标软件（Veyra 或 PeaSyo4Desk）会切到前台。Veyra 会接管键鼠；PeaSyo4Desk 只接收映射按键，不接管键鼠。命中词条、达到次数/时间上限，或你切回本页使目标离开前台时，循环会立即停止。',
       manualStop: '手动停止：切回本页会自动停；运行中也可点“停止”。',
       saved: '已保存',
       saveNow: '立即保存',
@@ -109,10 +124,10 @@ window.__ModuleLoader__.load({
       settleWarning: '“按 × 后等待”低于 800 毫秒，容易读到过场画面；建议设为 1000 毫秒以上。',
       timeoutTitle: '已达到最长运行时间。',
       maxTitle: '已达到最大尝试次数。',
-      foregroundTitle: 'Veyra 离开前台，已自动停止。',
+      foregroundTitle: '目标窗口离开前台，已自动停止。',
       errorTitle: '运行出错，已停止。',
       stopNote: '已释放键鼠。',
-      targetRequired: '请先选择 Veyra 窗口。',
+      targetRequired: '请先选择 Veyra 或 PeaSyo4Desk 窗口。',
       contentRequired: '请至少填写一条完整的词条名称。',
       veyraNotReadyShort: 'Veyra 尚未就绪，请先启用键鼠模拟。',
       minutes: '分',
@@ -122,10 +137,10 @@ window.__ModuleLoader__.load({
     const en = {
       nav: 'Nioh 3 soul core affix helper',
       title: 'Nioh 3 soul core affix helper',
-      subtitle: 'Uses Veyra PS5 streaming to read Nioh 3 soul-core reroll candidates row by row, rerolls with mapped X, and stops with an alert when an entry name + effect matches.',
+      subtitle: 'Works with Veyra or PeaSyo4Desk PS5 streaming to read Nioh 3 soul-core reroll candidates row by row, rerolls with the mapped X button, and stops with an alert when an entry name + effect matches.',
       localOnly: 'Runs locally',
       step1: 'Choose the target app',
-      step1Hint: 'Select the Veyra window that shows the game. It is brought to the foreground when the loop starts.',
+      step1Hint: 'Select the Veyra or PeaSyo4Desk window that shows the game. It is brought to the foreground when the loop starts.',
       windowSelect: 'Visible windows',
       refresh: 'Refresh processes',
       noWindows: 'No visible windows found',
@@ -140,10 +155,20 @@ window.__ModuleLoader__.load({
       veyraMapping: 'X is mapped to {key}',
       veyraDisabledHelp: 'Veyra keyboard/mouse simulation is off. In Veyra open the controller panel (Ctrl+Alt+F1) → Method → Keyboard & mouse, then click “Start keyboard/mouse control” and retry.',
       veyraConfigMissing: 'The Veyra keyboard map could not be found, so the X binding cannot be checked.',
+      veyraConfigUnreadable: 'The Veyra keyboard map could not be read, so the X binding cannot be checked.',
       veyraCrossUnbound: 'The Veyra keyboard map has no key bound to X.',
-      veyraNotVeyra: 'This version sends X through Veyra’s keyboard/mouse simulation. Select the Veyra window.',
-      veyraNotSelected: 'Select the Veyra window to check the X key mapping here.',
       veyraCheckFailed: 'Could not check Veyra: {error}',
+      targetNotSelected: 'Select a Veyra or PeaSyo4Desk window to check the X key mapping here.',
+      peasyoReady: 'PeaSyo4Desk is ready',
+      peasyoMapping: 'X is mapped to {key}',
+      peasyoConfigMissing: 'The PeaSyo4Desk keyboard mapping config could not be found, so the X binding cannot be checked.',
+      peasyoConfigUnreadable: 'The PeaSyo4Desk keyboard mapping config could not be read, so the X binding cannot be checked.',
+      peasyoCrossUnbound: 'No key is bound to X (PlayStation Cross / action “A”) in PeaSyo4Desk yet. Bind a key to X in PeaSyo4Desk settings.',
+      peasyoCheckFailed: 'Could not check PeaSyo4Desk: {error}',
+      peasyoNotReadyShort: 'PeaSyo4Desk is not ready. Check its keyboard mapping and X binding first.',
+      otherUnsupported: 'Only Veyra and PeaSyo4Desk auto-mapping are supported. Choose a Veyra or PeaSyo4Desk window, or use direct keyboard mode.',
+      otherDirectKey: 'Direct keyboard mode: keys are sent straight to the foreground window.',
+      otherUnsupportedShort: 'The target is neither Veyra nor PeaSyo4Desk. Choose a supported window.',
       mappingLabel: 'X key',
       step2: 'Set target entries',
       step2Hint: 'For each target, enter the candidate-list entry name and its effect separately; the effect may be empty. Strict matching is off by default (partial text matching).',
@@ -169,11 +194,16 @@ window.__ModuleLoader__.load({
       intervalMs: 'Delay after a miss (ms)',
       maxAttempts: 'Max attempts (0 = unlimited)',
       timeoutMinutes: 'Max runtime (minutes)',
+      windowSize: 'Window size',
+      windowWidth: 'Width',
+      windowHeight: 'Height',
+      windowReset: 'Reset',
+      windowSizeHint: 'On Start loop or Test current frame, the target window’s client area is resized to this size (default 1920×1080, 16:9); applies to both Veyra and PeaSyo4Desk. Editing width or height updates the other side to keep 16:9.',
       autoArm: 'Automatically click the Veyra picture to take over keyboard/mouse control',
-      autoArmHint: 'F1 releases keyboard/mouse control when the run ends.',
+      autoArmHint: 'Applies to Veyra only: F1 releases keyboard/mouse control when the run ends. PeaSyo4Desk needs no takeover or release.',
       statusTitle: 'Run status',
       start: 'Start loop',
-      starting: 'Taking over…',
+      starting: 'Preparing…',
       stop: 'Stop',
       stopping: 'Stopping…',
       testing: 'Testing…',
@@ -188,7 +218,7 @@ window.__ModuleLoader__.load({
       statusStopped: 'Stopped',
       statusError: 'Error',
       idleMessage: 'Enter target terms, then click “Start loop”.',
-      disclaimer: 'On start, Veyra comes to the foreground and takes over keyboard/mouse input. The loop stops on a match, an attempt/time limit, or when Veyra loses the foreground because you switched back to this page.',
+      disclaimer: 'On start, the target app (Veyra or PeaSyo4Desk) comes to the foreground. Veyra takes over keyboard/mouse input; PeaSyo4Desk only receives the mapped key and does not capture keyboard/mouse. The loop stops on a match, an attempt/time limit, or when the target loses the foreground because you switched back to this page.',
       manualStop: 'Manual stop: switching back to this page stops the loop automatically, or click Stop while it is running.',
       saved: 'Saved',
       saveNow: 'Save now',
@@ -218,10 +248,10 @@ window.__ModuleLoader__.load({
       settleWarning: 'Wait after X is below 800 ms and may capture a transition frame. Use at least 1000 ms.',
       timeoutTitle: 'Maximum runtime reached.',
       maxTitle: 'Maximum attempts reached.',
-      foregroundTitle: 'Veyra left the foreground. Stopped automatically.',
+      foregroundTitle: 'The target window left the foreground. Stopped automatically.',
       errorTitle: 'The run failed and stopped.',
       stopNote: 'Keyboard/mouse control was released.',
-      targetRequired: 'Choose the Veyra window first.',
+      targetRequired: 'Choose the Veyra or PeaSyo4Desk window first.',
       contentRequired: 'Enter at least one complete target entry name.',
       veyraNotReadyShort: 'Veyra is not ready. Enable keyboard/mouse simulation first.',
       minutes: 'min',
@@ -229,8 +259,17 @@ window.__ModuleLoader__.load({
     };
 
     const clone = (value) => value === undefined ? value : JSON.parse(JSON.stringify(value));
-    const payloadOf = (draft) => ({ input: draft.input, detection: draft.detection, timing: draft.timing });
+    const payloadOf = (draft) => ({ input: draft.input, detection: draft.detection, timing: draft.timing, window: draft.window });
     const clampNumber = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+    // state.software decides the readiness branch; fall back to the process name
+    // only when an older backend does not send it.
+    const softwareOfProcess = (processName) => {
+      const name = String(processName || '');
+      if (/^veyra(_qml_ui)?$/i.test(name)) return 'veyra';
+      if (/^peasyo4desk$/i.test(name)) return 'peasyo';
+      return 'other';
+    };
+    const knownSoftware = (value) => (value === 'veyra' || value === 'peasyo' || value === 'other' ? value : '');
 
     function statusTone(status) {
       if (status === 'completed') return 'success';
@@ -440,7 +479,14 @@ window.__ModuleLoader__.load({
 
         const status = state?.status || 'idle';
         const isRunning = BUSY.includes(status);
-        const isVeyraTarget = !!draft?.target && /^veyra(_qml_ui)?$/i.test(draft.target.processName || '');
+        const software = knownSoftware(state?.software) || softwareOfProcess(draft?.target?.processName);
+        const isVeyraTarget = software === 'veyra';
+        const isPeasyoTarget = software === 'peasyo';
+        const directKeyMode = draft?.input?.mode === 'key';
+        const veyraReady = !!state?.veyra?.ready;
+        const peasyoReady = !!state?.peasyo?.ready;
+        const sourceReady = isVeyraTarget ? veyraReady : isPeasyoTarget ? peasyoReady : directKeyMode;
+        const resolvedKeyLabel = state?.input?.keyLabel || (software === 'peasyo' ? state?.peasyo?.keyLabel : state?.veyra?.keyLabel) || '';
         const targetRows = Array.isArray(draft?.detection?.targets) ? draft.detection.targets : [];
         const displayTargetRows = targetRows.length > 0 ? targetRows : [{ name: '', effect: '' }];
         const hasIncompleteTarget = targetRows.some((row) => String(row?.effect || '').trim() && !String(row?.name || '').trim());
@@ -450,10 +496,15 @@ window.__ModuleLoader__.load({
 
         let blockReason = '';
         if (!draft?.target) blockReason = t('targetRequired');
-        else if (!isVeyraTarget) blockReason = t('veyraNotVeyra');
-        else if (!state?.veyra?.ready) blockReason = t('veyraNotReadyShort');
-        else if (hasIncompleteTarget) blockReason = t('targetNameRequired');
-        else if (completeTargets.length === 0) blockReason = t('contentRequired');
+        else if (isVeyraTarget) {
+          if (!veyraReady) blockReason = t('veyraNotReadyShort');
+        } else if (isPeasyoTarget) {
+          if (!peasyoReady) blockReason = t('peasyoNotReadyShort');
+        } else if (!directKeyMode) blockReason = t('otherUnsupportedShort');
+        if (!blockReason) {
+          if (hasIncompleteTarget) blockReason = t('targetNameRequired');
+          else if (completeTargets.length === 0) blockReason = t('contentRequired');
+        }
 
         const changeDraft = (mutator) => {
           if (!draftRef.current || isRunning) return;
@@ -500,6 +551,26 @@ window.__ModuleLoader__.load({
             rows.splice(index, 1);
             if (rows.length === 0) rows.push({ name: '', effect: '' });
           });
+        };
+
+        // The window client size is always 16:9; editing one side derives the
+        // other. The service clamps to 640..3840 x 360..2160 on save.
+        const setWindowWidth = (value) => {
+          changeDraft((next) => {
+            const width = Math.max(0, Math.round(clampNumber(value)));
+            next.window = { width, height: Math.round(width * 9 / 16) };
+          });
+        };
+
+        const setWindowHeight = (value) => {
+          changeDraft((next) => {
+            const height = Math.max(0, Math.round(clampNumber(value)));
+            next.window = { width: Math.round(height * 16 / 9), height };
+          });
+        };
+
+        const resetWindowSize = () => {
+          changeDraft((next) => { next.window = { width: 1920, height: 1080 }; });
         };
 
         const syncAfterAction = (serverState) => {
@@ -624,8 +695,11 @@ window.__ModuleLoader__.load({
               : { className: 'ps5a-badge--muted', label: t('missBadge') };
         const latestLogs = (state.logs || []).slice(-12).reverse();
         const targetOptionMissing = draft.target && !windows.some((w) => String(w.hwnd) === String(draft.target.hwnd));
+        // Veyra group first, then PeaSyo, then everything else; foreground and name break ties.
+        const windowRank = (w) => (w?.isVeyra ? 0 : (w?.isPeaSyo || softwareOfProcess(w?.processName) === 'peasyo') ? 1 : 2);
         const sortedWindows = windows.slice().sort((a, b) => {
-          if (!!b.isVeyra !== !!a.isVeyra) return b.isVeyra ? 1 : -1;
+          const rank = windowRank(a) - windowRank(b);
+          if (rank !== 0) return rank;
           if (!!b.isForeground !== !!a.isForeground) return b.isForeground ? 1 : -1;
           return String(a.processName).localeCompare(String(b.processName));
         });
@@ -634,8 +708,23 @@ window.__ModuleLoader__.load({
         const completedNormal = status === 'completed' && !completedFallback && !completedTypeMismatch;
         const showSettleWarning = Number(draft.timing.settleMs) < 800 && !isRunning;
         const statusLabel = state.status;
-        const sourceReady = !!state.veyra?.ready;
         const scanModeLabel = resultInfo?.scanMode === 'whole-list' ? t('scanWholeList') : resultInfo?.scanMode === 'per-row' ? t('scanPerRow') : '';
+        const sourceText = !draft.target ? t('targetNotSelected')
+          : isVeyraTarget
+            ? (state.veyra?.ready ? `${t('veyraReady')} · ${t('veyraMapping', { key: state.veyra.keyLabel })}`
+              : state.veyra?.reason === 'config_not_found' ? t('veyraConfigMissing')
+              : state.veyra?.reason === 'config_unreadable' ? t('veyraConfigUnreadable')
+              : state.veyra?.reason === 'cross_unbound' ? t('veyraCrossUnbound')
+              : state.veyra?.error ? t('veyraCheckFailed', { error: state.veyra.error })
+              : t('veyraDisabledHelp'))
+            : isPeasyoTarget
+              ? (state.peasyo?.ready ? `${t('peasyoReady')} · ${t('peasyoMapping', { key: state.peasyo.keyLabel })}`
+                : state.peasyo?.reason === 'config_not_found' ? t('peasyoConfigMissing')
+                : state.peasyo?.reason === 'config_unreadable' ? t('peasyoConfigUnreadable')
+                : state.peasyo?.reason === 'cross_unbound' ? t('peasyoCrossUnbound')
+                : state.peasyo?.error ? t('peasyoCheckFailed', { error: state.peasyo.error })
+                : t('peasyoCheckFailed', { error: state.peasyo?.reason || 'unknown' }))
+              : directKeyMode ? t('otherDirectKey') : t('otherUnsupported');
         const targetSummary = !draft.target
           ? null
           : targetState && targetState.exists === false
@@ -694,18 +783,10 @@ window.__ModuleLoader__.load({
                   ),
                   targetSummary ? h('div', { className: `ps5a-targetline ps5a-targetline--${targetSummary.tone}` },
                     h('span', { className: 'ps5a-dot' }), h('span', null, targetSummary.text)) : null,
-                  h('div', { className: `ps5a-source ${isVeyraTarget && sourceReady ? 'ps5a-source--ready' : ''}` },
-                    h('div', { className: 'ps5a-sourceicon' }, h(Glyph, { name: isVeyraTarget && sourceReady ? 'check' : 'gamepad', size: 18 })),
+                  h('div', { className: `ps5a-source ${sourceReady ? 'ps5a-source--ready' : ''}` },
+                    h('div', { className: 'ps5a-sourceicon' }, h(Glyph, { name: sourceReady ? 'check' : 'gamepad', size: 18 })),
                     h('div', { className: 'ps5a-sourcebody' },
-                      h('div', { className: 'ps5a-sourcetitle' },
-                        !draft.target ? t('veyraNotSelected')
-                          : !isVeyraTarget ? t('veyraNotVeyra')
-                          : state.veyra?.ready ? `${t('veyraReady')} · ${t('veyraMapping', { key: state.veyra.keyLabel })}`
-                          : state.veyra?.reason === 'config_not_found' ? t('veyraConfigMissing')
-                          : state.veyra?.reason === 'cross_unbound' ? t('veyraCrossUnbound')
-                          : state.veyra?.error ? t('veyraCheckFailed', { error: state.veyra.error })
-                          : t('veyraDisabledHelp')
-                      ),
+                      h('div', { className: 'ps5a-sourcetitle' }, sourceText)
                     )
                   )
                 ),
@@ -770,6 +851,35 @@ window.__ModuleLoader__.load({
                     h('span', { className: 'ps5a-summarychev', 'aria-hidden': true }, '▾')
                   ),
                   h('div', { className: 'ps5a-advancedgrid' },
+                    h('div', { className: 'ps5a-field ps5a-windowfield' },
+                      h('span', { className: 'ps5a-label' }, t('windowSize')),
+                      h('div', { className: 'ps5a-windowrow' },
+                        h('label', { className: 'ps5a-windowdim' },
+                          h('span', { className: 'ps5a-windowdimlabel' }, t('windowWidth')),
+                          h('input', {
+                            className: 'ps5a-input', type: 'number', min: 640, max: 3840, step: 16,
+                            value: draft.window?.width ?? 1920, disabled: isRunning,
+                            'aria-label': `${t('windowSize')} ${t('windowWidth')}`,
+                            onChange: (event) => setWindowWidth(event.target.value),
+                          })
+                        ),
+                        h('span', { className: 'ps5a-windowtimes', 'aria-hidden': true }, '×'),
+                        h('label', { className: 'ps5a-windowdim' },
+                          h('span', { className: 'ps5a-windowdimlabel' }, t('windowHeight')),
+                          h('input', {
+                            className: 'ps5a-input', type: 'number', min: 360, max: 2160, step: 9,
+                            value: draft.window?.height ?? 1080, disabled: isRunning,
+                            'aria-label': `${t('windowSize')} ${t('windowHeight')}`,
+                            onChange: (event) => setWindowHeight(event.target.value),
+                          })
+                        ),
+                        h('button', {
+                          type: 'button', className: 'ps5a-linkbtn', disabled: isRunning,
+                          onClick: resetWindowSize,
+                        }, t('windowReset'))
+                      ),
+                      h('p', { className: 'ps5a-hint ps5a-hint--block' }, t('windowSizeHint'))
+                    ),
                     h(Field, { label: t('settleMs') },
                       h('input', { className: 'ps5a-input', type: 'number', min: 200, max: 20000, step: 100, value: draft.timing.settleMs, disabled: isRunning,
                         onChange: (event) => changeDraft((next) => { next.timing.settleMs = clampNumber(event.target.value); }) })
@@ -787,10 +897,10 @@ window.__ModuleLoader__.load({
                         onChange: (event) => changeDraft((next) => { next.timing.timeoutMinutes = clampNumber(event.target.value); }) })
                     )
                   ),
-                  h('div', { className: 'ps5a-advancedauto' },
+                  isVeyraTarget ? h('div', { className: 'ps5a-advancedauto' },
                     h(Toggle, { checked: draft.input.autoArm, disabled: isRunning, onChange: (value) => changeDraft((next) => { next.input.autoArm = value; }) }, t('autoArm')),
                     h('p', { className: 'ps5a-hint' }, t('autoArmHint'))
-                  )
+                  ) : null
                 )
               ),
 
@@ -799,7 +909,7 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'ps5a-runhead' },
                     h('h2', { className: 'ps5a-cardtitle' }, t('statusTitle')),
                     h(StatusBadge, { status, t }),
-                    state?.input?.keyLabel ? h('span', { className: 'ps5a-keychip' }, `${t('mappingLabel')} ${state.input.keyLabel}`) : null
+                    resolvedKeyLabel ? h('span', { className: 'ps5a-keychip' }, `${t('mappingLabel')} ${resolvedKeyLabel}`) : null
                   ),
                   isRunning ? h('div', { className: 'ps5a-progress', role: 'progressbar', 'aria-label': t('statusRunning'), 'aria-valuetext': `${t('statusRunning')}，${t('attempts')} ${state.attempts || 0}` }, h('span', null)) : null,
                   h('p', { className: `ps5a-message ${completedNormal ? 'ps5a-message--success' : status === 'error' ? 'ps5a-message--error' : ''}`,
@@ -828,7 +938,7 @@ window.__ModuleLoader__.load({
                     ),
                     h('div', { className: 'ps5a-metric' },
                       h('span', { className: 'ps5a-metriclabel' }, t('mappingLabel')),
-                      h('strong', { className: 'ps5a-metricvalue ps5a-metricvalue--key' }, state.input?.keyLabel || state.veyra?.keyLabel || '—')
+                      h('strong', { className: 'ps5a-metricvalue ps5a-metricvalue--key' }, resolvedKeyLabel || '—')
                     )
                   ),
 
@@ -972,6 +1082,12 @@ window.__ModuleLoader__.load({
 .ps5a-summarychev { color: var(--dsw-alias-label-secondary); transition: transform .16s ease; font-size: 15px; }
 .ps5a-details[open] .ps5a-summarychev { transform: rotate(180deg); }
 .ps5a-advancedgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; padding: 2px 18px 16px 53px; }
+.ps5a-windowfield { grid-column: 1 / -1; }
+.ps5a-windowrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.ps5a-windowdim { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.ps5a-windowdim .ps5a-input { width: 96px; }
+.ps5a-windowtimes { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.ps5a-windowrow .ps5a-linkbtn { margin-left: 2px; }
 .ps5a-advancedauto { padding: 0 18px 18px 53px; display: flex; flex-direction: column; gap: 5px; }
 .ps5a-runner { display: flex; flex-direction: column; gap: 12px; }
 .ps5a-runhead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 9px; }

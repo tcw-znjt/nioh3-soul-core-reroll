@@ -109,6 +109,7 @@ internal static class Commands
             case "activate": return Activate(Args.Hwnd(args));
             case "capture": return Capture(args);
             case "crop": return Crop(args);
+            case "ensureAspect": return EnsureAspect(args);
             case "pressKey": return PressKey(args);
             case "click": return Click(args);
             case "ocr": return OcrCommands.Recognize(args);
@@ -160,6 +161,7 @@ internal static class Commands
                     ["isForeground"] = hWnd == foreground,
                     ["minimized"] = NativeMethods.IsIconic(hWnd),
                     ["isVeyra"] = name.Equals("veyra_qml_ui", StringComparison.OrdinalIgnoreCase) || name.Equals("Veyra", StringComparison.OrdinalIgnoreCase),
+                    ["isPeaSyo"] = name.Equals("PeaSyo4Desk", StringComparison.OrdinalIgnoreCase),
                     ["captureMethod"] = "PrintWindow(PW_RENDERFULLCONTENT)",
                 });
             }
@@ -263,6 +265,7 @@ internal static class Commands
         IntPtr root = NativeMethods.RootOf(hwnd);
         if (!NativeMethods.IsWindow(root)) throw new HelperException("window_missing", "Target window no longer exists");
         if (NativeMethods.IsIconic(root)) throw new HelperException("window_minimized", "Target window is minimized; restore it before capture");
+        bool clientOnly = Args.Bool(args, "client", false);
         string outPath = Path.GetFullPath(Args.Str(args, "out"));
         NativeMethods.GetWindowRect(root, out var rect);
         int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
@@ -285,26 +288,76 @@ internal static class Commands
                 }
             }
             if (!ok) throw new HelperException("capture_failed", "PrintWindow failed for the target window");
-            if (IsEffectivelyBlack(bitmap)) throw new HelperException("capture_black", "Window capture returned an empty frame (the window may be minimized or using a protected surface)");
 
-            // Crop a possible invisible DWM shadow border if PrintWindow produced extra pixels
-            // on the right/bottom: keep the actual window rectangle dimensions as reported.
-            string tmp = outPath + ".tmp-" + Guid.NewGuid().ToString("N");
-            try
+            int resultWidth = width, resultHeight = height;
+            Rectangle crop = Rectangle.Empty;
+            bool usedClientCrop = false;
+            if (clientOnly)
             {
-                bitmap.Save(tmp, ImageFormat.Png);
-                File.Move(tmp, outPath, true);
+                // PrintWindow renders the whole window (frame + title bar + client area) at the
+                // physical window size. Crop to the client rectangle using screen coordinates so
+                // the result matches GetClientRect even on DPI-scaled displays (200% here).
+                crop = ClientCropRect(root, rect, width, height);
+                using var cropped = bitmap.Clone(crop, PixelFormat.Format32bppArgb);
+                if (IsEffectivelyBlack(cropped))
+                    throw new HelperException("capture_black", "Window capture returned an empty frame (the window may be minimized or using a protected surface)");
+                SavePng(cropped, outPath);
+                resultWidth = crop.Width;
+                resultHeight = crop.Height;
+                usedClientCrop = true;
             }
-            finally
+            else
             {
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                if (IsEffectivelyBlack(bitmap)) throw new HelperException("capture_black", "Window capture returned an empty frame (the window may be minimized or using a protected surface)");
+                // Crop a possible invisible DWM shadow border if PrintWindow produced extra pixels
+                // on the right/bottom: keep the actual window rectangle dimensions as reported.
+                SavePng(bitmap, outPath);
             }
+            sw.Stop();
+            var result = new Dictionary<string, object?>
+            {
+                ["width"] = resultWidth, ["height"] = resultHeight, ["path"] = outPath,
+                ["elapsedMs"] = sw.ElapsedMilliseconds, ["client"] = clientOnly,
+            };
+            if (usedClientCrop)
+            {
+                result["windowWidth"] = width;
+                result["windowHeight"] = height;
+                result["crop"] = new[] { crop.X, crop.Y, crop.Width, crop.Height };
+            }
+            return result;
         }
-        sw.Stop();
-        return new Dictionary<string, object?>
+    }
+
+    private static Rectangle ClientCropRect(IntPtr root, NativeMethods.RECT windowRect, int windowWidth, int windowHeight)
+    {
+        if (!NativeMethods.GetClientRect(root, out var client)) throw new HelperException("capture_failed", "Cannot read target client rectangle");
+        var origin = new NativeMethods.POINT();
+        if (!NativeMethods.ClientToScreen(root, ref origin)) throw new HelperException("capture_failed", "Cannot resolve target client origin");
+        int x = origin.X - windowRect.Left;
+        int y = origin.Y - windowRect.Top;
+        int w = client.Right - client.Left;
+        int h = client.Bottom - client.Top;
+        if (x < 0) { w += x; x = 0; }
+        if (y < 0) { h += y; y = 0; }
+        w = Math.Min(w, windowWidth - x);
+        h = Math.Min(h, windowHeight - y);
+        if (w < 32 || h < 32) throw new HelperException("capture_failed", "Target client area has an invalid size");
+        return new Rectangle(x, y, w, h);
+    }
+
+    private static void SavePng(Bitmap bitmap, string outPath)
+    {
+        string tmp = outPath + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
         {
-            ["width"] = width, ["height"] = height, ["path"] = outPath, ["elapsedMs"] = sw.ElapsedMilliseconds,
-        };
+            bitmap.Save(tmp, ImageFormat.Png);
+            File.Move(tmp, outPath, true);
+        }
+        finally
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        }
     }
 
     private static bool IsEffectivelyBlack(Bitmap bitmap)
@@ -349,6 +402,239 @@ internal static class Commands
         };
     }
 
+    private sealed class WindowMetrics
+    {
+        public int Left;
+        public int Top;
+        public int WindowW;
+        public int WindowH;
+        public int ClientW;
+        public int ClientH;
+
+        public double Aspect => ClientH > 0 ? (double)ClientW / ClientH : 0;
+
+        public bool WithinTolerance(double targetAspect, double tolerance)
+        {
+            if (ClientW <= 0 || ClientH <= 0 || targetAspect <= 0) return false;
+            return Math.Abs(Aspect - targetAspect) / targetAspect <= tolerance;
+        }
+
+        public Dictionary<string, object?> ToResult()
+        {
+            return new Dictionary<string, object?>
+            {
+                ["windowW"] = WindowW,
+                ["windowH"] = WindowH,
+                ["clientW"] = ClientW,
+                ["clientH"] = ClientH,
+                ["aspect"] = Math.Round(Aspect, 6),
+            };
+        }
+    }
+
+    private static double ParseAspect(string spec)
+    {
+        if (string.IsNullOrWhiteSpace(spec)) throw new HelperException("bad_argument", "ratio must not be empty");
+        string s = spec.Trim();
+        int idx = s.IndexOfAny(new[] { ':', '/', 'x', 'X' });
+        if (idx > 0)
+        {
+            if (double.TryParse(s[..idx].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double a) &&
+                double.TryParse(s[(idx + 1)..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double b) &&
+                a > 0 && b > 0)
+                return a / b;
+            throw new HelperException("bad_argument", $"ratio is not a valid aspect ratio: {spec}");
+        }
+        if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && value > 0) return value;
+        throw new HelperException("bad_argument", $"ratio is not a valid aspect ratio: {spec}");
+    }
+
+    private static WindowMetrics MeasureWindow(IntPtr root)
+    {
+        if (!NativeMethods.GetWindowRect(root, out var rect)) throw new HelperException("resize_failed", "Cannot read target window rectangle");
+        if (!NativeMethods.GetClientRect(root, out var client)) throw new HelperException("resize_failed", "Cannot read target client rectangle");
+        return new WindowMetrics
+        {
+            Left = rect.Left,
+            Top = rect.Top,
+            WindowW = rect.Right - rect.Left,
+            WindowH = rect.Bottom - rect.Top,
+            ClientW = client.Right - client.Left,
+            ClientH = client.Bottom - client.Top,
+        };
+    }
+
+    private static NativeMethods.RECT GetWorkArea(IntPtr root)
+    {
+        IntPtr monitor = NativeMethods.MonitorFromWindow(root, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        if (monitor != IntPtr.Zero)
+        {
+            var info = new NativeMethods.MONITORINFO { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFO>() };
+            if (NativeMethods.GetMonitorInfoW(monitor, ref info)) return info.rcWork;
+        }
+        return new NativeMethods.RECT
+        {
+            Left = 0,
+            Top = 0,
+            Right = NativeMethods.GetSystemMetrics(0),
+            Bottom = NativeMethods.GetSystemMetrics(1),
+        };
+    }
+
+    private static int? OptionalClientDim(Dictionary<string, object?> args, string key)
+    {
+        string? s = Args.Optional(args, key);
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        if (!long.TryParse(s.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long v))
+            throw new HelperException("bad_argument", $"{key} must be an integer in physical pixels");
+        if (v < 32 || v > 32768)
+            throw new HelperException("bad_argument", $"{key} must be between 32 and 32768 physical pixels");
+        return (int)v;
+    }
+
+    private static bool MatchesTarget(WindowMetrics m, int wantClientW, int wantClientH, bool explicitDims, double targetAspect, double tolerance)
+    {
+        // With explicit dimensions the current client must already be the requested size
+        // (within ~2 px for non-client/rounding jitter) AND have the right aspect; without
+        // explicit dimensions only the aspect has to match (backward-compatible behavior).
+        if (explicitDims && (Math.Abs(m.ClientW - wantClientW) > 2 || Math.Abs(m.ClientH - wantClientH) > 2)) return false;
+        return m.WithinTolerance(targetAspect, tolerance);
+    }
+
+    private static Dictionary<string, object?> BuildAspectResult(bool resized, string ratioSpec, double targetAspect, WindowMetrics before, WindowMetrics after, int wantClientW, int wantClientH, bool clamped, bool restoredFromMaximized)
+    {
+        return new Dictionary<string, object?>
+        {
+            ["resized"] = resized,
+            ["ratio"] = ratioSpec,
+            ["targetAspect"] = Math.Round(targetAspect, 6),
+            ["target"] = new Dictionary<string, object?> { ["clientW"] = wantClientW, ["clientH"] = wantClientH },
+            ["clamped"] = clamped,
+            ["before"] = before.ToResult(),
+            ["after"] = after.ToResult(),
+            ["restoredFromMaximized"] = restoredFromMaximized,
+        };
+    }
+
+    /// <summary>
+    /// Forces the target window's CLIENT area to the requested 16:9 geometry (same top-left):
+    /// - neither clientWidth nor clientHeight: keep the current client width and fix the aspect;
+    /// - clientWidth only: height = round(width * 9 / 16);
+    /// - clientHeight only: width = round(height * 16 / 9);
+    /// - both: trust the width and normalize the height to the ratio (given height is ignored).
+    /// Dimensions are physical pixels. The target is clamped to the monitor work area (scaled
+    /// down while preserving the ratio, reported via `clamped`/`target`); a window already
+    /// matching (dims within 2 px + aspect, or aspect only when no dims were requested) is left
+    /// untouched. A maximized window is restored first and never re-maximized. At most two
+    /// rounding-correction passes follow the initial MoveWindow.
+    /// </summary>
+    public static Dictionary<string, object?> EnsureAspect(Dictionary<string, object?> args)
+    {
+        IntPtr hwnd = Args.Hwnd(args);
+        IntPtr root = NativeMethods.RootOf(hwnd);
+        if (!NativeMethods.IsWindow(root)) throw new HelperException("window_missing", "Target window no longer exists");
+        if (NativeMethods.IsIconic(root)) throw new HelperException("window_minimized", "Target window is minimized; restore it before resizing");
+        string ratioSpec = Args.Str(args, "ratio", "16:9").Trim();
+        double targetAspect = ParseAspect(ratioSpec);
+        const double tolerance = 0.005; // ~0.5% relative aspect error
+        int? requestedW = OptionalClientDim(args, "clientWidth");
+        int? requestedH = OptionalClientDim(args, "clientHeight");
+        bool explicitDims = requestedW.HasValue || requestedH.HasValue;
+
+        // A maximized window ignores MoveWindow's size for its visible geometry; restore it so
+        // the resize actually applies. Never maximize.
+        bool restoredFromMaximized = false;
+        if (NativeMethods.IsZoomed(root))
+        {
+            NativeMethods.ShowWindow(root, NativeMethods.SW_RESTORE);
+            Thread.Sleep(400);
+            restoredFromMaximized = true;
+        }
+
+        var before = MeasureWindow(root);
+
+        // Desired CLIENT size (physical pixels). The width wins when both dims are given; the
+        // height is always derived from the ratio (16:9: height = round(width * 9 / 16)).
+        int wantClientW;
+        int wantClientH;
+        if (requestedW.HasValue)
+        {
+            wantClientW = requestedW.Value;
+            wantClientH = Math.Max(1, (int)Math.Round(wantClientW / targetAspect, MidpointRounding.AwayFromZero));
+        }
+        else if (requestedH.HasValue)
+        {
+            wantClientH = requestedH.Value;
+            wantClientW = Math.Max(1, (int)Math.Round(wantClientH * targetAspect, MidpointRounding.AwayFromZero));
+        }
+        else
+        {
+            wantClientW = before.ClientW;
+            wantClientH = Math.Max(1, (int)Math.Round(wantClientW / targetAspect, MidpointRounding.AwayFromZero));
+        }
+
+        if (MatchesTarget(before, wantClientW, wantClientH, explicitDims, targetAspect, tolerance))
+        {
+            return BuildAspectResult(false, ratioSpec, targetAspect, before, before, wantClientW, wantClientH, false, restoredFromMaximized);
+        }
+
+        int winLeft = before.Left, winTop = before.Top;
+        int frameW = Math.Max(0, before.WindowW - before.ClientW);
+        int frameH = Math.Max(0, before.WindowH - before.ClientH);
+        int winW = wantClientW + frameW;
+        int winH = wantClientH + frameH;
+
+        // Clamp the outer window to the monitor work area at the same top-left. If the target
+        // outer size does not fit, scale the client target down while preserving the ratio.
+        bool clamped = false;
+        var work = GetWorkArea(root);
+        int maxWinH = Math.Max(0, work.Bottom - winTop);
+        int minWinH = Math.Max(64, frameH + 32);
+        int maxWinW = Math.Max(0, work.Right - winLeft);
+        int minWinW = Math.Max(64, frameW + 32);
+        if ((winW > maxWinW || winH > maxWinH) && maxWinW >= minWinW && maxWinH >= minWinH)
+        {
+            if (winH > maxWinH)
+            {
+                wantClientH = Math.Max(1, maxWinH - frameH);
+                wantClientW = Math.Max(1, (int)Math.Round(wantClientH * targetAspect, MidpointRounding.AwayFromZero));
+            }
+            if (wantClientW + frameW > maxWinW)
+            {
+                wantClientW = Math.Max(1, maxWinW - frameW);
+                wantClientH = Math.Max(1, (int)Math.Round(wantClientW / targetAspect, MidpointRounding.AwayFromZero));
+            }
+            winW = wantClientW + frameW;
+            winH = wantClientH + frameH;
+            clamped = true;
+        }
+        winW = Math.Max(32, winW);
+        winH = Math.Max(32, winH);
+
+        WindowMetrics after = before;
+        bool moved = false;
+        // Initial move plus at most two correction passes for non-client rounding.
+        for (int pass = 0; pass < 3; pass++)
+        {
+            if (pass > 0 && after.ClientW > 0 && after.ClientH > 0)
+            {
+                winW = after.WindowW + (wantClientW - after.ClientW);
+                winH = after.WindowH + (wantClientH - after.ClientH);
+                if (winW < 32) winW = 32;
+                if (winH < 32) winH = 32;
+            }
+            if (winW < 32 || winH < 32) throw new HelperException("resize_failed", "Computed window size is invalid");
+            if (!NativeMethods.MoveWindow(root, winLeft, winTop, winW, winH, true))
+                throw new HelperException("resize_failed", $"MoveWindow failed (win32 error {Marshal.GetLastWin32Error()})");
+            moved = true;
+            Thread.Sleep(pass == 0 ? 450 : 300);
+            after = MeasureWindow(root);
+            if (MatchesTarget(after, wantClientW, wantClientH, explicitDims, targetAspect, tolerance)) break;
+        }
+
+        return BuildAspectResult(moved, ratioSpec, targetAspect, before, after, wantClientW, wantClientH, clamped, restoredFromMaximized);
+    }
+
     public static Dictionary<string, object?> PressKey(Dictionary<string, object?> args)
     {
         IntPtr hwnd = Args.Hwnd(args);
@@ -359,8 +645,14 @@ internal static class Commands
         int modifiers = Args.Int(args, "modifiers");
         int holdMs = Math.Clamp(Args.Int(args, "holdMs", 70), 10, 2000);
         bool activate = Args.Bool(args, "activate", false);
-        if (activate && !EnsureForeground(root))
-            throw new HelperException("foreground_denied", "Windows refused to bring the target window to the foreground");
+        if (activate)
+        {
+            if (!EnsureForeground(root))
+                throw new HelperException("foreground_denied", "Windows refused to bring the target window to the foreground");
+            // Freshly focused Electron renderers (PeaSyo4Desk) can drop the first mapped key;
+            // give the target a moment to take keyboard focus before sending the key down.
+            Thread.Sleep(250);
+        }
         if (!NativeMethods.IsForeground(root))
         {
             var fg = NativeMethods.GetForegroundWindow();

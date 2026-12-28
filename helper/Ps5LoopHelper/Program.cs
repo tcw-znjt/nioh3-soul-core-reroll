@@ -21,6 +21,10 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Must run before any window is inspected: PeaSyo4Desk is per-monitor DPI aware
+        // (200% scaling here), so without this the helper sees virtualized bounds and only
+        // the top-left quadrant in PrintWindow captures. Also applies to `serve` mode.
+        NativeMethods.EnablePerMonitorDpiAwareness();
         Console.OutputEncoding = new UTF8Encoding(false);
         Console.InputEncoding = new UTF8Encoding(false);
         if (args.Length == 0) return WriteFatal("missing_command", "Use: Ps5LoopHelper serve | <command> [--key value]");
