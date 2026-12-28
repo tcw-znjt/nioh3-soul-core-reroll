@@ -1,12 +1,12 @@
 # 仁王3刷魂核词条助手（Nioh 3 Soul Core Reroll）
 
-Version **v0.4.1** (`0.4.1`) · [GitHub repository](https://github.com/tcw-znjt/nioh3-soul-core-reroll)
+Version **v0.5.0** (`0.5.0`) · [GitHub repository](https://github.com/tcw-znjt/nioh3-soul-core-reroll)
 
 配合 **Veyra 或 PeaSyo4Desk 的 PS5 串流**，在《仁王3》的“魂核变化”界面自动刷新候补列表，直到出现目标词条与效果。
 
 > 两个串流软件共用同一套截图、OCR、匹配与循环逻辑；按键方案和检测坐标按软件自动选择：
 > - **Veyra**：沿用“键盘鼠标模拟手柄”方案（自动点击接管、结束按 F1 释放，读取 Veyra 的键鼠映射）。
-> - **PeaSyo4Desk**：读取 PeaSyo 的键盘映射（PlayStation × = PeaSyo 设置里的 Cross / `A`，当前设为 `K`），把窗口切到前台后直接发送该键，无需接管/释放。
+> - **PeaSyo4Desk**：默认使用**后台模式**——通过 PeaSyo 自己的本地 WebSocket（`ws://127.0.0.1:<随机会话端口>/stream`）发送 `×`（Cross），不切前台、不接管键鼠，窗口可以被其他窗口遮挡（**不要最小化**）。可在高级设置关闭“PeaSyo 后台模式”，回退到读取 PeaSyo 键盘映射、切前台发送按键的旧方式。
 > - 启动循环或“试检当前画面”前，会**自动把目标窗口客户区调整为 16:9**（默认 `1920×1080`）；可在高级设置的“窗口尺寸”里手动覆盖，改宽或高会自动联动另一边。
 
 > 给别人安装请看：[INSTALL.md](INSTALL.md)（下载、DSH 安装与 Veyra 设置步骤）。
@@ -17,9 +17,9 @@ Version **v0.4.1** (`0.4.1`) · [GitHub repository](https://github.com/tcw-znjt/
 - 选择正在显示游戏画面的 Veyra 窗口。
 - 也可以选择 PeaSyo4Desk 的窗口（标题为 `PeaSyo`）。面板会显示 PeaSyo 是否就绪及 × 映射到的键盘按键。
 - 每个目标分开填写“候补词条名称”和“效果”，效果可以留空。
-- 插件通过 Veyra 的键鼠模拟或 PeaSyo 的键盘映射循环发送 `×`，每次读取窗口，逐行独立识别候补列表 5 行；所有目标只填词条名称、未填效果时，可切换为一次识别整个候补列表。
+- 插件循环发送 `×`，每次读取窗口，逐行独立识别候补列表 5 行；所有目标只填词条名称、未填效果时，可切换为一次识别整个候补列表。
 - 命中目标后停止并提醒；支持部分匹配、严格匹配、效果留空，以及效果未识别或字母/数字类型不符时的保底停止提醒。
-- 启动时会自动把目标窗口切到前台并调整为配置的 16:9 尺寸；Veyra 下会自动接管键鼠、结束时按 `F1` 释放；PeaSyo 下直接发送映射键，无需释放。切回 DSH 都会触发安全停止。
+- **PeaSyo 后台模式**：不激活窗口、不抢占焦点，PeaSyo 可被其他窗口遮挡时继续运行；串流会话结束或连接失败会立即停止按键。Veyra 仍使用前台键鼠模拟（启动时切前台、自动接管，结束时按 `F1` 释放，切回 DSH 会安全停止）。
 
 ## 仓库结构
 
@@ -59,12 +59,12 @@ node --test .\nioh3-soul-core-reroll\tests\service.test.mjs .\nioh3-soul-core-re
 
 ## 版本与数据迁移
 
-- 当前版本 `0.4.1`，Git 标签 `v0.4.1`；`v0.4`、`v0.3`、`v0.2`、`v0.1` 保留为历史快照。
+- 当前版本 `0.5.0`，Git 标签 `v0.5.0`；`v0.4.1`、`v0.4`、`v0.3`、`v0.2`、`v0.1` 保留为历史快照。
 - 设置目录从 `%LOCALAPPDATA%\dsh-ps5-autopilot\` 改为 `%LOCALAPPDATA%\dsh-nioh3-soul-core-reroll\`。首次加载时会将旧设置（以及模板）复制到新目录，旧目录保留作备份。
 - 旧插件包 `@local/ps5-x-autopilot` 已由 `@local/nioh3-soul-core-reroll` 取代；Agent 工具名改为 `nioh3_soul_core_reroll`。
 
 ## Git
 
 - 分支：`main`
-- 当前发布标签：`v0.4.1`
+- 当前发布标签：`v0.5.0`
 - 辅助程序的 `bin`/`obj` 构建中间目录、调研参考 `reference/`、本地测试产物 `.scratch/` 和 DSH 检查工具 `tools/` 不纳入版本库；插件运行时 `bin/win-x64-v2/` 随包提交。

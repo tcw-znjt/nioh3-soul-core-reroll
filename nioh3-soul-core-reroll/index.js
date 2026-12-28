@@ -81,7 +81,7 @@ function createTool(service) {
     name: TOOL_NAME,
     host: 'independent',
     timeoutMs: 60000,
-    description: 'Inspect and control the Nioh 3 soul-core reroll helper streamed through Veyra or PeaSyo4Desk (PS5). The target window is resized to the configured 16:9 client size (default 1920x1080), then the loop presses the mapped PS5 Cross/X key (Veyra keyboard-mouse takeover or PeaSyo keyboard mapping), captures the target frame, reads the five candidate rows with per-row name/effect OCR, and stops with a desktop notification on a normal hit or a safety review stop. start sends real input to the foreground target; preview, test_detection and status do not press any key.',
+    description: 'Inspect and control the Nioh 3 soul-core reroll helper streamed through Veyra or PeaSyo4Desk (PS5). The target window is resized to the configured 16:9 client size (default 1920x1080), then the loop presses PlayStation Cross/X (Veyra keyboard-mouse takeover, PeaSyo foreground keyboard mapping, or PeaSyo background mode over its local WebSocket), captures the target frame, reads the five candidate rows with per-row name/effect OCR, and stops with a desktop notification on a normal hit or a safety review stop. In PeaSyo background mode the window is not activated and may be covered by other windows (but must not be minimized). start sends real input (Cross); preview, test_detection and status do not press any key.',
     parameters: {
       type: 'object',
       properties: {
@@ -91,7 +91,7 @@ function createTool(service) {
           description: 'status/test_detection/preview are read-only with respect to input; start actually presses the mapped key in the target window until a stop condition.',
         },
         hwnd: { type: 'string', description: 'Target top-level window handle from list_windows, as a decimal string.' },
-        settings: { type: 'object', description: 'Partial settings for update_settings: input, detection, timing and window objects (window: {width,height} in client pixels, always normalized to 16:9). Detection template is set only with set_target_image.', additionalProperties: true },
+        settings: { type: 'object', description: 'Partial settings for update_settings: input, detection, timing and window objects (window: {width,height} in client pixels, always normalized to 16:9). input.peasyoBackground (default true) selects PeaSyo background mode over its local WebSocket (no focus stealing, window may be occluded); set it to false to use the foreground keyboard mapping instead. Detection template is set only with set_target_image.', additionalProperties: true },
         previewId: { type: 'string', description: 'Preview id returned by capture_preview. Omit to use the current preview for set_target_image.' },
         roi: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: 'Normalized [x, y, width, height] rectangle in 0..1 coordinates.' },
       },
