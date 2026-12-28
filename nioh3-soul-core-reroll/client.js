@@ -8,6 +8,7 @@ window.__ModuleLoader__.load({
     const NS = 'nioh3-soul-core-reroll';
     const PANEL_ID = 'nioh3-soul-core-reroll';
     const API_BASE = '/api/nioh3-soul-core-reroll';
+    const VERSION = '0.4.0';
     const BUSY = ['starting', 'running', 'stopping'];
 
     const zh = {
@@ -1003,7 +1004,7 @@ window.__ModuleLoader__.load({
             h('footer', { className: 'ps5a-footer' },
               h('span', null, 'Nioh 3 Soul Core Reroll'),
               h('span', { className: 'ps5a-footerdot' }, '·'),
-              h('span', null, 'v0.3.0')
+              h('span', null, `v${VERSION}`)
             )
           )
         );

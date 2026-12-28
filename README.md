@@ -66,5 +66,5 @@ node --test .\nioh3-soul-core-reroll\tests\service.test.mjs .\nioh3-soul-core-re
 ## Git
 
 - 分支：`main`
-- 当前发布标签：`v0.3`
+- 当前发布标签：`v0.4`
 - 辅助程序的 `bin`/`obj` 构建中间目录、调研参考 `reference/`、本地测试产物 `.scratch/` 和 DSH 检查工具 `tools/` 不纳入版本库；插件运行时 `bin/win-x64-v2/` 随包提交。
