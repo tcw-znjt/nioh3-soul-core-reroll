@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Target window client area is forced to this 16:9 size before capture.
   // 1920x1080 physical pixels (1080p) is the default; the panel can override it.
   window: { width: 1920, height: 1080 },
-  timing: { settleMs: 1600, intervalMs: 300, pressHoldMs: 80, maxAttempts: 0, timeoutMinutes: 120 },
+  timing: { settleMs: 200, intervalMs: 20, pressHoldMs: 80, maxAttempts: 0, timeoutMinutes: 120 },
 })
 
 export class ServiceError extends Error {

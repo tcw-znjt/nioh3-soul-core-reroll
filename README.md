@@ -1,6 +1,6 @@
 # 仁王3刷魂核词条助手（Nioh 3 Soul Core Reroll）
 
-Version **v0.5.0** (`0.5.0`) · [GitHub repository](https://github.com/tcw-znjt/nioh3-soul-core-reroll)
+Version **v0.5.1** (`0.5.1`) · [GitHub repository](https://github.com/tcw-znjt/nioh3-soul-core-reroll)
 
 配合 **Veyra 或 PeaSyo4Desk 的 PS5 串流**，在《仁王3》的“魂核变化”界面自动刷新候补列表，直到出现目标词条与效果。
 
@@ -59,12 +59,12 @@ node --test .\nioh3-soul-core-reroll\tests\service.test.mjs .\nioh3-soul-core-re
 
 ## 版本与数据迁移
 
-- 当前版本 `0.5.0`，Git 标签 `v0.5.0`；`v0.4.1`、`v0.4`、`v0.3`、`v0.2`、`v0.1` 保留为历史快照。
+- 当前版本 `0.5.1`，Git 标签 `v0.5.1`；`v0.5.0`、`v0.4.1`、`v0.4`、`v0.3`、`v0.2`、`v0.1` 保留为历史快照。
 - 设置目录从 `%LOCALAPPDATA%\dsh-ps5-autopilot\` 改为 `%LOCALAPPDATA%\dsh-nioh3-soul-core-reroll\`。首次加载时会将旧设置（以及模板）复制到新目录，旧目录保留作备份。
 - 旧插件包 `@local/ps5-x-autopilot` 已由 `@local/nioh3-soul-core-reroll` 取代；Agent 工具名改为 `nioh3_soul_core_reroll`。
 
 ## Git
 
 - 分支：`main`
-- 当前发布标签：`v0.5.0`
+- 当前发布标签：`v0.5.1`
 - 辅助程序的 `bin`/`obj` 构建中间目录、调研参考 `reference/`、本地测试产物 `.scratch/` 和 DSH 检查工具 `tools/` 不纳入版本库；插件运行时 `bin/win-x64-v2/` 随包提交。

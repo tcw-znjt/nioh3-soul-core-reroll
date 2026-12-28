@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  AutopilotService, CANDIDATE_LAYOUTS, CANDIDATE_ROW_LAYOUT, buildCandidateRows, buildWholeListCandidateRows, matchCandidateRows,
+  AutopilotService, DEFAULT_SETTINGS, CANDIDATE_LAYOUTS, CANDIDATE_ROW_LAYOUT, buildCandidateRows, buildWholeListCandidateRows, matchCandidateRows,
   normalizeEffectText, parseCandidateRowBoxes, splitLegacyTargetLine,
 } from '../lib/service.js'
 
@@ -328,4 +328,9 @@ test('state machine: letter target vs numeric effect stops with type-mismatch re
     assert.equal(calls.filter((call) => call.cmd === 'notify').length, 1)
     await svc.dispose()
   } finally { fs.rmSync(dataDir, { recursive: true, force: true }) }
+})
+
+test('default timing: wait after X is 200 ms and the post-miss interval is 20 ms', () => {
+  assert.equal(DEFAULT_SETTINGS.timing.settleMs, 200)
+  assert.equal(DEFAULT_SETTINGS.timing.intervalMs, 20)
 })

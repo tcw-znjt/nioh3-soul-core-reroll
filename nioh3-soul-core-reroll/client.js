@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
     const NS = 'nioh3-soul-core-reroll';
     const PANEL_ID = 'nioh3-soul-core-reroll';
     const API_BASE = '/api/nioh3-soul-core-reroll';
-    const VERSION = '0.5.0';
+    const VERSION = '0.5.1';
     const BUSY = ['starting', 'running', 'stopping'];
 
     const zh = {
@@ -131,7 +131,6 @@ window.__ModuleLoader__.load({
       successTitle: '目标词条已出现，已停止并提醒。',
       fallbackTitle: '词条名称命中，但效果未识别，已按保底停止并提醒。请核对最终画面。',
       typeMismatchTitle: '词条名称命中，但效果的字母/数字类型不一致，已停止并提醒。请核对最终画面。',
-      settleWarning: '“按 × 后等待”低于 800 毫秒，容易读到过场画面；建议设为 1000 毫秒以上。',
       timeoutTitle: '已达到最长运行时间。',
       maxTitle: '已达到最大尝试次数。',
       foregroundTitle: '目标窗口离开前台，已自动停止。',
@@ -264,7 +263,6 @@ window.__ModuleLoader__.load({
       successTitle: 'Target terms appeared. Stopped and alerted.',
       fallbackTitle: 'The entry name matched, but its effect was not recognized. Stopped as a safety fallback; verify the final frame.',
       typeMismatchTitle: 'The entry name matched, but the effect letter/number type disagrees. Stopped and alerted; verify the final frame.',
-      settleWarning: 'Wait after X is below 800 ms and may capture a transition frame. Use at least 1000 ms.',
       timeoutTitle: 'Maximum runtime reached.',
       maxTitle: 'Maximum attempts reached.',
       foregroundTitle: 'The target window left the foreground. Stopped automatically.',
@@ -733,7 +731,6 @@ window.__ModuleLoader__.load({
         const completedFallback = status === 'completed' && state.reason === 'target-name-fallback';
         const completedTypeMismatch = status === 'completed' && state.reason === 'target-effect-type-mismatch';
         const completedNormal = status === 'completed' && !completedFallback && !completedTypeMismatch;
-        const showSettleWarning = Number(draft.timing.settleMs) < 800 && !isRunning;
         const statusLabel = state.status;
         const scanModeLabel = resultInfo?.scanMode === 'whole-list' ? t('scanWholeList') : resultInfo?.scanMode === 'per-row' ? t('scanPerRow') : '';
         const sourceText = !draft.target ? t('targetNotSelected')
@@ -993,7 +990,6 @@ window.__ModuleLoader__.load({
                     }, h(Glyph, { name: busy === 'test' ? 'refresh' : 'eye', size: 17 }), busy === 'test' ? t('testing') : t('test'))
                   ),
                   blockReason && !isRunning ? h('p', { className: 'ps5a-blocker', role: 'status' }, blockReason) : null,
-                  showSettleWarning ? h('p', { className: 'ps5a-blocker' }, t('settleWarning')) : null,
 
                   h('p', { className: 'ps5a-footnote' }, peasyoBackground ? t('disclaimerBackground') : t('disclaimer')),
                   h('p', { className: 'ps5a-footnote ps5a-footnote--muted' }, peasyoBackground ? t('manualStopBackground') : t('manualStop')),
