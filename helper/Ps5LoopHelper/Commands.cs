@@ -112,6 +112,9 @@ internal static class Commands
             case "ensureAspect": return EnsureAspect(args);
             case "pressKey": return PressKey(args);
             case "click": return Click(args);
+            case "peasyoInfo": return PeasyoWs.Info(args);
+            case "peasyoProbe": return PeasyoWs.Probe(args);
+            case "peasyoPress": return PeasyoWs.Press(args);
             case "ocr": return OcrCommands.Recognize(args);
             case "match": return TemplateMatcher.Match(args);
             case "notify": return Notify(args);

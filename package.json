@@ -1,8 +1,8 @@
 {
   "name": "@local/nioh3-soul-core-reroll",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
-  "description": "Nioh 3 soul-core affix helper streamed through Veyra or PeaSyo4Desk on PS5: force the target window to 16:9 (default 1920x1080), reroll with mapped Cross/X (Veyra keyboard-mouse takeover or PeaSyo keyboard mapping), detect per-row entry name + effect or whole-list name-only targets, then stop and alert.",
+  "description": "Nioh 3 soul-core affix helper streamed through Veyra or PeaSyo4Desk on PS5: force the target window to 16:9 (default 1920x1080), reroll with PlayStation Cross (Veyra keyboard-mouse takeover, PeaSyo foreground keyboard mapping, or PeaSyo background mode over its local WebSocket without stealing focus), detect per-row entry name + effect or whole-list name-only targets, then stop and alert.",
   "type": "module",
   "exports": {
     ".": "./nioh3-soul-core-reroll/index.js",

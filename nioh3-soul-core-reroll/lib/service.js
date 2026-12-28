@@ -18,7 +18,7 @@ export { CANDIDATE_LAYOUTS, CANDIDATE_ROW_LAYOUT, bindingLabel, detectSoftware, 
 
 export const DEFAULT_SETTINGS = Object.freeze({
   target: null,
-  input: { mode: 'veyra-key', keyVk: 32, autoArm: true },
+  input: { mode: 'veyra-key', keyVk: 32, autoArm: true, peasyoBackground: true },
   detection: {
     mode: 'text',
     targets: [{ name: '', effect: '' }],
@@ -397,6 +397,7 @@ function mergeLoadedSettings(raw) {
     if (raw.input.mode === 'veyra-key' || raw.input.mode === 'peasyo-key' || raw.input.mode === 'key') merged.input.mode = raw.input.mode
     if (Number.isInteger(Number(raw.input.keyVk))) merged.input.keyVk = Math.max(1, Math.min(254, Number(raw.input.keyVk)))
     if (typeof raw.input.autoArm === 'boolean') merged.input.autoArm = raw.input.autoArm
+    if (typeof raw.input.peasyoBackground === 'boolean') merged.input.peasyoBackground = raw.input.peasyoBackground
   }
   if (raw.detection && typeof raw.detection === 'object') {
     for (const key of ['mode', 'strict', 'wholeList', 'ignoreCase', 'ocrLanguage', 'threshold', 'roi', 'template']) {
@@ -462,6 +463,10 @@ export class AutopilotService {
     this.latestShotSeq = 0
     this.currentRun = null
     this.state = this.#freshState()
+    // Short-lived cache for PeaSyo's local WebSocket listener check; getState
+    // polls every second and enumerating listening TCP ports is cheap, but the
+    // cache keeps the helper traffic tidy.
+    this.peasyoSessionCache = null
   }
 
   #loadSettings() {
@@ -553,7 +558,7 @@ export class AutopilotService {
       }
       if (software === 'peasyo') {
         try {
-          peasyo = this.getPeasyoReadiness(this.settings.target)
+          peasyo = await this.getPeasyoState(this.settings.target)
         } catch (error) {
           peasyo = { applicable: true, ready: false, reason: 'check_failed', error: error?.message || String(error) }
         }
@@ -586,7 +591,7 @@ export class AutopilotService {
     const veyraWindow = windows.find((w) => w.isVeyra)
     if (veyraWindow) veyra = await this.getVeyraReadiness(veyraWindow)
     const peasyoWindow = windows.find((w) => w.isPeaSyo || detectSoftware(w.processName) === 'peasyo')
-    if (peasyoWindow) peasyo = this.getPeasyoReadiness(peasyoWindow)
+    if (peasyoWindow) peasyo = await this.getPeasyoState(peasyoWindow)
     return { windows, veyra, peasyo }
   }
 
@@ -649,6 +654,50 @@ export class AutopilotService {
     }
   }
 
+  async #peasyoSessionInfo(force = false) {
+    const now = Date.now()
+    if (!force && this.peasyoSessionCache && now - this.peasyoSessionCache.at < 1500) {
+      return this.peasyoSessionCache.value
+    }
+    let value
+    try {
+      const result = await this.helper.call('peasyoInfo', {}, 4000)
+      value = {
+        available: result?.available === true,
+        sessions: Array.isArray(result?.sessions) ? result.sessions : [],
+      }
+    } catch (error) {
+      value = { available: false, sessions: [], error: error?.message || String(error) }
+    }
+    this.peasyoSessionCache = { at: now, value }
+    return value
+  }
+
+  /**
+   * Readiness for the current PeaSyo transport. The keyboard-mapping data is
+   * always included so the panel can switch between the background WebSocket
+   * mode and the foreground keyboard fallback without waiting for a settings
+   * round-trip. In background mode `ready` means an active PeaSyo stream
+   * session (its local WebSocket listener) was detected.
+   */
+  async getPeasyoState(target) {
+    const keyboard = this.getPeasyoReadiness(target)
+    const background = this.settings.input.peasyoBackground !== false
+    const session = await this.#peasyoSessionInfo()
+    const base = { ...keyboard, keyboard, session }
+    if (background) {
+      return {
+        ...base,
+        transport: 'ws',
+        background: true,
+        enabled: session.available === true,
+        ready: session.available === true,
+        reason: session.available === true ? 'ready' : 'session_missing',
+      }
+    }
+    return { ...base, transport: 'key', background: false }
+  }
+
   /**
    * Detection layout for the current target. Veyra and PeaSyo each keep their
    * own normalized layout; the choice depends only on the software, never on the
@@ -708,6 +757,7 @@ export class AutopilotService {
       }
       if (patch.input.keyVk !== undefined) next.input.keyVk = Math.round(normalizeNumber(patch.input.keyVk, next.input.keyVk, 1, 254, '虚拟键码'))
       if (patch.input.autoArm !== undefined) next.input.autoArm = Boolean(patch.input.autoArm)
+      if (patch.input.peasyoBackground !== undefined) next.input.peasyoBackground = Boolean(patch.input.peasyoBackground)
     }
     if (patch.detection !== undefined) {
       if (typeof patch.detection !== 'object' || patch.detection === null) throw new ServiceError('invalid_settings', '检测设置无效')
@@ -813,7 +863,7 @@ export class AutopilotService {
     const input = this.settings.input
     if (input.mode === 'key') return 'key'
     const software = detectSoftware(this.settings.target?.processName)
-    if (software === 'peasyo') return 'peasyo-key'
+    if (software === 'peasyo') return input.peasyoBackground !== false ? 'peasyo-ws' : 'peasyo-key'
     if (software === 'veyra') return 'veyra-key'
     if (input.mode === 'peasyo-key') throw new ServiceError('not_peasyo', '当前选择的不是 PeaSyo 窗口；请选择 Veyra 或 PeaSyo 窗口')
     throw new ServiceError('not_veyra', '当前选择的不是 Veyra 或 PeaSyo 窗口；请选择其中一个，或把按键方式改为“直接键盘按键”')
@@ -859,6 +909,9 @@ export class AutopilotService {
       result = await this.helper.call('ensureAspect', { hwnd, ratio: '16:9', clientWidth: width, clientHeight: height }, timeout)
     } catch (error) {
       const err = this.#errorPayload(error)
+      if (err.code === 'window_minimized') {
+        throw new ServiceError('window_minimized', '目标窗口已最小化，无法调整尺寸和读取画面；请恢复窗口后重试（可被其他窗口遮挡，但不要最小化）。', 400)
+      }
       throw new ServiceError('window_resize_failed', `无法把目标窗口客户区调整为 16:9（${width}×${height}）：${err.message}`, 400)
     }
     const after = result?.after
@@ -1153,6 +1206,35 @@ export class AutopilotService {
     const signal = runCtx.controller.signal
     const mode = input.mode
     try {
+      if (mode === 'peasyo-ws') {
+        // PeaSyo's own stream page talks to its main process over a loopback
+        // WebSocket (ws://127.0.0.1:<session-port>/stream). That protocol accepts
+        // controller buttons directly, so the window does not need focus and
+        // the keyboard mapping is not involved. Probe it before resizing so a
+        // stopped stream is reported immediately instead of pressing into a void.
+        let probe
+        try {
+          probe = await this.helper.call('peasyoProbe', {}, 8000)
+        } catch (error) {
+          const err = this.#errorPayload(error)
+          throw new ServiceError('peasyo_session_missing', `无法确认 PeaSyo 的后台串流会话：${err.message}。请先在 PeaSyo 开始串流；或在高级设置关闭“PeaSyo 后台模式”改用前台键盘映射。`, 400)
+        }
+        if (!probe?.ready) {
+          throw new ServiceError('peasyo_session_missing', '没有检测到 PeaSyo 的活动串流会话。请先在 PeaSyo 开始串流并确认游戏画面已显示；或在高级设置关闭“PeaSyo 后台模式”改用前台键盘映射。', 400)
+        }
+        // Both Veyra and PeaSyo must be forced to the configured 16:9 size before
+        // any input or capture, so the normalized detection layout stays valid.
+        await this.#ensureWindow16x9(hwnd)
+        if (signal.aborted) throw new ServiceError('cancelled', '已取消', 409)
+        const resolved = {
+          mode: 'peasyo-ws', vk: 0, modifiers: 0, veyra: false, peasyo: true, armed: false, background: true,
+          keyLabel: 'Cross（后台 WS）', autoArm: false,
+          port: Number(probe.port) || null, pid: Number(probe.pid) || null,
+        }
+        this.state.input = { mode: 'peasyo-ws', keyLabel: resolved.keyLabel, vk: 0, background: true }
+        this.#appendLog('info', `PeaSyo 后台模式就绪（本地 WebSocket${resolved.port ? `，端口 ${resolved.port}` : ''}）；不会切前台或接管键鼠，目标窗口可被其他窗口遮挡`)
+        return resolved
+      }
       // Both Veyra and PeaSyo must be forced to the configured 16:9 size before
       // any input or capture, so the normalized detection layout stays valid.
       await this.#ensureWindow16x9(hwnd)
@@ -1160,7 +1242,7 @@ export class AutopilotService {
         await this.helper.call('activate', { hwnd }, 12000)
         await sleep(350, signal)
         if (signal.aborted) throw new ServiceError('cancelled', '已取消', 409)
-        const info = { vk: input.vk, modifiers: input.modifiers, veyra: false, peasyo: false, armed: false, keyLabel: input.keyLabel, autoArm: false }
+        const info = { mode: 'key', vk: input.vk, modifiers: input.modifiers, veyra: false, peasyo: false, armed: false, keyLabel: input.keyLabel, autoArm: false }
         this.state.input = { mode: 'key', keyLabel: input.keyLabel, vk: input.vk }
         this.#appendLog('info', `已把 ${target.processName} 切到前台；将发送按键 ${input.keyLabel}`)
         return info
@@ -1187,7 +1269,7 @@ export class AutopilotService {
         await sleep(450, signal)
         if (signal.aborted) throw new ServiceError('cancelled', '已取消', 409)
         const resolved = {
-          vk: readiness.vk, modifiers: 0, veyra: false, peasyo: true, armed: false,
+          mode: 'peasyo-key', vk: readiness.vk, modifiers: 0, veyra: false, peasyo: true, armed: false,
           keyLabel: readiness.keyLabel, autoArm: false, peasyoKey: readiness.key,
         }
         this.state.input = { mode: 'peasyo-key', keyLabel: readiness.keyLabel, vk: readiness.vk }
@@ -1205,7 +1287,7 @@ export class AutopilotService {
               : 'Veyra 的键鼠映射当前不可用。'
         throw new ServiceError('veyra_not_ready', detail, 400)
       }
-      const resolved = { vk: readiness.vk, modifiers: readiness.modifiers, veyra: true, peasyo: false, armed: false, keyLabel: readiness.keyLabel, autoArm: this.settings.input.autoArm !== false }
+      const resolved = { mode: 'veyra-key', vk: readiness.vk, modifiers: readiness.modifiers, veyra: true, peasyo: false, armed: false, keyLabel: readiness.keyLabel, autoArm: this.settings.input.autoArm !== false }
       this.state.input = { mode: 'veyra-key', keyLabel: resolved.keyLabel, vk: resolved.vk, autoArm: resolved.autoArm }
 
       if (!resolved.autoArm) {
@@ -1287,7 +1369,9 @@ export class AutopilotService {
       if (input.veyra && input.armed) runCtx.veyraArmed = true
       this.state.status = 'running'
       this.state.message = input.veyra || input.peasyo ? '正在循环：按 × → 等待画面 → 检测' : '正在循环：发送按键 → 等待画面 → 检测'
-      this.#appendLog('info', '循环已启动。命中目标、超限、窗口失去前台或手动停止时都会结束。')
+      this.#appendLog('info', input.background
+        ? '循环已启动（PeaSyo 后台模式）。命中目标、超限或手动停止时结束；目标窗口可被遮挡，但不要最小化。'
+        : '循环已启动。命中目标、超限、窗口失去前台或手动停止时都会结束。')
     } catch (error) {
       const err = this.#errorPayload(error)
       await this.#finishRun(runCtx, 'error', err.code || 'start_failed', err.message)
@@ -1314,7 +1398,11 @@ export class AutopilotService {
       if (timing.maxAttempts > 0 && this.state.attempts >= timing.maxAttempts) return await this.#finishRun(runCtx, 'stopped', 'max-attempts', `已达到最大尝试次数（${timing.maxAttempts} 次），已停止按键`)
 
       try {
-        await this.helper.call('pressKey', { hwnd, vk: input.vk, modifiers: input.modifiers, holdMs: timing.pressHoldMs, activate: false }, 15000)
+        if (input.mode === 'peasyo-ws') {
+          await this.helper.call('peasyoPress', { button: 'cross', holdMs: timing.pressHoldMs }, 15000)
+        } else {
+          await this.helper.call('pressKey', { hwnd, vk: input.vk, modifiers: input.modifiers, holdMs: timing.pressHoldMs, activate: false }, 15000)
+        }
       } catch (error) {
         if (signal.aborted) return await this.#finishRun(runCtx, 'stopped', 'user', '已由用户停止')
         return await this.#finishWithError(runCtx, error, 'press')
@@ -1323,7 +1411,9 @@ export class AutopilotService {
       runCtx.attempts = this.state.attempts
       this.state.lastPressAt = nowIso()
       this.state.nextAttemptAt = null
-      this.#appendLog('info', `第 ${this.state.attempts} 次：已按下 ×（${input.keyLabel}）`)
+      this.#appendLog('info', input.mode === 'peasyo-ws'
+        ? `第 ${this.state.attempts} 次：已通过 PeaSyo 本地 WebSocket 按下 ×（Cross）`
+        : `第 ${this.state.attempts} 次：已按下 ×（${input.keyLabel}）`)
 
       await sleep(timing.settleMs, signal)
       if (signal.aborted) return await this.#finishRun(runCtx, 'stopped', 'user', '已由用户停止')
@@ -1331,7 +1421,8 @@ export class AutopilotService {
       try {
         const win = await this.helper.call('state', { hwnd }, 6000)
         if (!win.exists) return await this.#finishRun(runCtx, 'error', 'window-lost', '目标窗口已关闭，已停止按键')
-        if (!win.foreground) return await this.#finishRun(runCtx, 'stopped', 'foreground-lost', '目标窗口离开前台，已安全停止。回到本页即可重新开始。')
+        if (win.minimized) return await this.#finishRun(runCtx, 'error', 'window-minimized', '目标窗口被最小化，无法读取画面，已停止按键（可被遮挡，但请不要最小化）')
+        if (input.mode !== 'peasyo-ws' && !win.foreground) return await this.#finishRun(runCtx, 'stopped', 'foreground-lost', '目标窗口离开前台，已安全停止。回到本页即可重新开始。')
       } catch (error) {
         if (signal.aborted) return await this.#finishRun(runCtx, 'stopped', 'user', '已由用户停止')
         return await this.#finishWithError(runCtx, error, 'state')
@@ -1404,7 +1495,10 @@ export class AutopilotService {
       return await this.#finishRun(runCtx, 'stopped', 'foreground-lost', '目标窗口离开前台或无法取得焦点，已安全停止')
     }
     if (err.code === 'window_missing') return await this.#finishRun(runCtx, 'error', 'window-lost', '目标窗口已关闭，已停止按键')
-    if (err.code === 'window_minimized') return await this.#finishRun(runCtx, 'error', 'window-minimized', '目标窗口被最小化，无法读取画面，已停止按键')
+    if (err.code === 'window_minimized') return await this.#finishRun(runCtx, 'error', 'window-minimized', '目标窗口被最小化，无法读取画面，已停止按键（可被遮挡，但请不要最小化）')
+    if (['peasyo_session_missing', 'peasyo_ws_failed'].includes(err.code)) {
+      return await this.#finishRun(runCtx, 'error', 'peasyo-session-lost', `PeaSyo 后台串流控制不可用，已停止按键：${err.message}`)
+    }
     const prefix = stage === 'capture' ? '读取目标画面失败' : stage === 'detect' ? '检测画面失败' : stage === 'press' ? '发送 × 失败' : '检查目标窗口失败'
     return await this.#finishRun(runCtx, 'error', err.code || 'internal_error', `${prefix}：${err.message}`)
   }

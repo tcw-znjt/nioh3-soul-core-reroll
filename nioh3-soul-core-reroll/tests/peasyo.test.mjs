@@ -140,13 +140,32 @@ test('PeaSyo readiness reads the live mapping and reports missing/unbound/unread
  * Stub helper for a PeaSyo target: captures/logs commands and serves the five
  * PeaSyo 1080p candidate rows through the real OCR ROIs the service requests.
  */
-function makePeasyoHelper(rows, layout) {
+function makePeasyoHelper(rows, layout, options = {}) {
   const calls = []
+  let presses = 0
+  const session = options.session ?? { available: true, sessions: [{ pid: 42, port: 50123 }] }
+  const foreground = options.foreground !== false
   return {
     calls,
     async call(cmd, args = {}) {
       calls.push({ cmd, args })
-      if (cmd === 'state') return { hwnd: String(args.hwnd), processName: 'PeaSyo4Desk', exists: true, foreground: true, minimized: false, bounds: [12, 32, 1946, 1151] }
+      if (cmd === 'state') return {
+        hwnd: String(args.hwnd), processName: 'PeaSyo4Desk', exists: true,
+        foreground,
+        minimized: options.minimizeAfterPress === true ? presses > 0 : false,
+        bounds: [12, 32, 1946, 1151],
+      }
+      if (cmd === 'peasyoInfo') return session
+      if (cmd === 'peasyoProbe') return options.probe ?? { ready: session.available === true, pid: 42, port: 50123, reason: session.available ? 'ready' : 'no_session' }
+      if (cmd === 'peasyoPress') {
+        if (options.pressError) {
+          throw Object.assign(new Error(options.pressError.message || 'ws failed'), {
+            name: 'HelperError', code: options.pressError.code || 'peasyo_ws_failed',
+          })
+        }
+        presses++
+        return { pressed: true, button: args.button || 'cross', holdMs: args.holdMs, pid: 42, port: 50123, foregroundRequired: false }
+      }
       if (cmd === 'activate') return { activated: true, foreground: true }
       if (cmd === 'ensureAspect') return { resized: true, ratio: '16:9', after: { windowW: 1946, windowH: 1151, clientW: 1920, clientH: 1080, aspect: 16 / 9 } }
       if (cmd === 'pressKey') return { pressed: true, foregroundAfter: true }
@@ -192,15 +211,16 @@ function makePeasyoHelper(rows, layout) {
   }
 }
 
-async function runPeasyoMock({ rows, wholeList, targets, maxAttempts = 3 }) {
+async function runPeasyoMock({ rows, wholeList, targets, maxAttempts = 3, background = false, options = {}, configPath = null }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps5a-peasyo-loop-'))
   const dataDir = path.join(dir, 'data')
-  const configPath = writePeasyoConfig(dir)
+  const resolvedConfig = configPath || writePeasyoConfig(dir)
   const layout = CANDIDATE_LAYOUTS.peasyo
-  const svc = new AutopilotService({ pluginDir, dataDir, peasyoConfigPath: configPath, log: () => { } })
-  const fake = makePeasyoHelper(rows, layout)
+  const svc = new AutopilotService({ pluginDir, dataDir, peasyoConfigPath: resolvedConfig, log: () => { } })
+  const fake = makePeasyoHelper(rows, layout, options)
   svc.helper.call = fake.call
   await svc.updateSettings({
+    input: { peasyoBackground: background },
     detection: { mode: 'text', targets, strict: false, wholeList, ignoreCase: true, ocrLanguage: 'zh-Hans-CN' },
     timing: { settleMs: 200, intervalMs: 20, pressHoldMs: 80, maxAttempts, timeoutMinutes: 1 },
   })
@@ -314,6 +334,163 @@ test('PeaSyo loop: per-row mode uses the PeaSyo name/effect boxes and never cros
       return Math.abs(ry - band.y0) < 1e-4 && Math.abs(rx - layout.effectX0) < 1e-4 && Math.abs(rw - (layout.x1 - layout.effectX0)) < 1e-4
     })
     assert.ok(effectCall, 'effect-only fallback box uses PeaSyo effect column')
+  } finally {
+    await svc.dispose()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+test('PeaSyo background mode: sends Cross over local WebSocket without focus, activation, or keyboard mapping', async () => {
+  const rows = [
+    { name: '强攻击伤害', effect: '+2.1%' },
+    { name: '获得精华增加灵力（无伤）', effect: 'C+' },
+    { name: '对攻击中敌人的近距离伤害', effect: '+2.3%' },
+    { name: '对精力耗尽敌人的近距离伤害', effect: '+2.5%' },
+    { name: '幸运（地狱）', effect: '+7' },
+  ]
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps5a-peasyo-bg-missing-config-'))
+  const missingConfig = path.join(dir, 'not-there.json')
+  const { svc, dataDir, state, calls } = await runPeasyoMock({
+    rows, wholeList: true, targets: [{ name: '对攻击中敌人的近距离伤害', effect: '' }],
+    background: true, options: { foreground: false }, configPath: missingConfig,
+  })
+  try {
+    assert.equal(state.status, 'completed')
+    assert.equal(state.reason, 'target-found')
+    assert.equal(state.attempts, 1)
+    assert.equal(state.software, 'peasyo')
+    assert.equal(state.layout, 'peasyo')
+    assert.equal(state.input.mode, 'peasyo-ws')
+    assert.equal(state.input.keyLabel, 'Cross（后台 WS）')
+    assert.equal(state.input.background, true)
+    assert.equal(state.settings.input.peasyoBackground, true)
+    assert.equal(state.peasyo.transport, 'ws')
+    assert.equal(state.peasyo.background, true)
+    assert.equal(state.peasyo.ready, true)
+    assert.equal(state.peasyo.reason, 'ready')
+    assert.equal(state.peasyo.keyboard.ready, false, 'background mode must not depend on the keyboard mapping')
+    assert.equal(state.peasyo.session.available, true)
+
+    const probes = calls.filter((call) => call.cmd === 'peasyoProbe')
+    assert.equal(probes.length, 1, 'start probes the PeaSyo WS session')
+    const wsPresses = calls.filter((call) => call.cmd === 'peasyoPress')
+    assert.equal(wsPresses.length, 1)
+    assert.equal(wsPresses[0].args.button, 'cross')
+    assert.equal(wsPresses[0].args.holdMs, 80)
+    assert.equal(calls.filter((call) => call.cmd === 'activate').length, 0, 'background mode must not activate the window')
+    assert.equal(calls.filter((call) => call.cmd === 'pressKey').length, 0, 'background mode must not inject keyboard keys')
+    assert.equal(calls.filter((call) => call.cmd === 'click').length, 0, 'background mode must not arm Veyra/PeaSyo with clicks')
+    assert.ok(calls.filter((call) => call.cmd === 'ensureAspect').length >= 1, '16:9 sizing still applies in background mode')
+    const capture = calls.filter((call) => call.cmd === 'capture')
+    assert.equal(capture.length, 1)
+    assert.equal(capture[0].args.client, true)
+    assert.equal(calls.filter((call) => call.cmd === 'ocr').length, 1)
+    assert.equal(calls.filter((call) => call.cmd === 'notify').length, 1)
+    assert.ok(state.logs.some((entry) => String(entry.text).includes('PeaSyo 后台模式就绪')))
+  } finally {
+    await svc.dispose()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('PeaSyo background mode: missing stream session blocks start with a clear error, no activation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps5a-peasyo-bg-nosession-'))
+  const dataDir = path.join(dir, 'data')
+  const configPath = writePeasyoConfig(dir)
+  const svc = new AutopilotService({ pluginDir, dataDir, peasyoConfigPath: configPath, log: () => { } })
+  const fake = makePeasyoHelper([], CANDIDATE_LAYOUTS.peasyo, {
+    foreground: false,
+    session: { available: false, sessions: [] },
+    probe: { ready: false, reason: 'no_session', sessions: [], attempts: [] },
+  })
+  svc.helper.call = fake.call
+  try {
+    await svc.updateSettings({
+      input: { peasyoBackground: true },
+      detection: { mode: 'text', targets: [{ name: '测试', effect: '' }], strict: false, wholeList: false, ignoreCase: true, ocrLanguage: 'zh-Hans-CN' },
+      timing: { settleMs: 200, intervalMs: 20, pressHoldMs: 80, maxAttempts: 1, timeoutMinutes: 1 },
+    })
+    const originalList = svc.listWindows.bind(svc)
+    svc.listWindows = async () => ({
+      windows: [{ hwnd: '4242', pid: 42, processName: 'PeaSyo4Desk', title: 'PeaSyo', isPeasyo: true, isPeaSyo: true, minimized: false, isForeground: false }],
+      veyra: null,
+      peasyo: svc.getPeasyoReadiness({ processName: 'PeaSyo4Desk' }),
+    })
+    await svc.selectTarget('4242')
+    svc.listWindows = originalList
+
+    const before = await svc.getState()
+    assert.equal(before.peasyo.transport, 'ws')
+    assert.equal(before.peasyo.background, true)
+    assert.equal(before.peasyo.ready, false)
+    assert.equal(before.peasyo.reason, 'session_missing')
+    assert.equal(before.peasyo.keyboard.ready, true, 'keyboard readiness is still reported for the fallback toggle')
+
+    await assert.rejects(() => svc.start(), (error) => {
+      assert.equal(error.code, 'peasyo_session_missing')
+      assert.match(error.message, /没有检测到 PeaSyo 的活动串流会话/)
+      return true
+    })
+    assert.equal(fake.calls.filter((call) => call.cmd === 'peasyoProbe').length, 1)
+    assert.equal(fake.calls.filter((call) => call.cmd === 'peasyoPress').length, 0)
+    assert.equal(fake.calls.filter((call) => call.cmd === 'activate').length, 0)
+    assert.equal(fake.calls.filter((call) => call.cmd === 'pressKey').length, 0)
+    const after = await svc.getState()
+    assert.equal(after.status, 'error')
+    assert.equal(after.reason, 'peasyo_session_missing')
+  } finally {
+    await svc.dispose()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('PeaSyo background mode: stops when the window is minimized but continues when it is merely occluded', async () => {
+  const rows = [
+    { name: '强攻击伤害', effect: '+2.1%' },
+    { name: '获得精华增加灵力（无伤）', effect: 'C+' },
+    { name: '对攻击中敌人的近距离伤害', effect: '+2.3%' },
+    { name: '对精力耗尽敌人的近距离伤害', effect: '+2.5%' },
+    { name: '幸运（地狱）', effect: '+7' },
+  ]
+  const { svc, dataDir, state, calls } = await runPeasyoMock({
+    rows, wholeList: true, targets: [{ name: '对攻击中敌人的近距离伤害', effect: '' }],
+    background: true, options: { foreground: false, minimizeAfterPress: true },
+  })
+  try {
+    assert.equal(state.status, 'error')
+    assert.equal(state.reason, 'window-minimized')
+    assert.equal(state.attempts, 1)
+    assert.equal(calls.filter((call) => call.cmd === 'peasyoPress').length, 1, 'the press happened while the window was still restored')
+    assert.equal(calls.filter((call) => call.cmd === 'capture').length, 0, 'a minimized window is not captured')
+    assert.equal(calls.filter((call) => call.cmd === 'activate').length, 0)
+  } finally {
+    await svc.dispose()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+test('PeaSyo background mode: WS failure mid-run stops with a clear error', async () => {
+  const rows = [
+    { name: '强攻击伤害', effect: '+2.1%' },
+    { name: '获得精华增加灵力（无伤）', effect: 'C+' },
+    { name: '对攻击中敌人的近距离伤害', effect: '+2.3%' },
+    { name: '对精力耗尽敌人的近距离伤害', effect: '+2.5%' },
+    { name: '幸运（地狱）', effect: '+7' },
+  ]
+  const { svc, dataDir, state, calls } = await runPeasyoMock({
+    rows, wholeList: true, targets: [{ name: '对攻击中敌人的近距离伤害', effect: '' }],
+    background: true,
+    options: { foreground: false, pressError: { code: 'peasyo_ws_failed', message: 'socket closed' } },
+  })
+  try {
+    assert.equal(state.status, 'error')
+    assert.equal(state.reason, 'peasyo-session-lost')
+    assert.match(state.message, /PeaSyo 后台串流控制不可用/)
+    assert.match(state.message, /socket closed/)
+    assert.equal(state.attempts, 0)
+    assert.equal(calls.filter((call) => call.cmd === 'peasyoPress').length, 1)
+    assert.equal(calls.filter((call) => call.cmd === 'capture').length, 0)
   } finally {
     await svc.dispose()
     fs.rmSync(dataDir, { recursive: true, force: true })

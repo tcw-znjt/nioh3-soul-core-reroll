@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
     const NS = 'nioh3-soul-core-reroll';
     const PANEL_ID = 'nioh3-soul-core-reroll';
     const API_BASE = '/api/nioh3-soul-core-reroll';
-    const VERSION = '0.4.1';
+    const VERSION = '0.5.0';
     const BUSY = ['starting', 'running', 'stopping'];
 
     const zh = {
@@ -17,14 +17,14 @@ window.__ModuleLoader__.load({
       subtitle: '配合 Veyra 或 PeaSyo4Desk 的 PS5 串流，逐行识别《仁王3》魂核变化的候补词条与效果；自动按 × 刷新，命中目标后停止并提醒。',
       localOnly: '本机运行',
       step1: '选择目标软件',
-      step1Hint: '选择正在显示游戏画面的 Veyra 或 PeaSyo4Desk 窗口。启动时会自动将它切到前台。',
+      step1Hint: '选择正在显示游戏画面的 Veyra 或 PeaSyo4Desk 窗口。PeaSyo 后台模式不会切到前台；Veyra 前台模式启动时会切到前台。',
       windowSelect: '运行中的窗口',
       refresh: '刷新进程',
       noWindows: '没有找到可用的可见窗口',
       windowOption: '{name} · {title}（PID {pid}）',
       unavailable: '窗口不可用',
       targetMissing: '目标窗口已关闭，请刷新并重新选择',
-      targetMinimized: '窗口已最小化；启动时会自动恢复',
+      targetMinimized: '窗口已最小化；请先恢复窗口（可被其他窗口遮挡，但不要最小化）',
       targetBackground: '窗口正常；启动时会自动切到前台',
       targetForeground: '窗口正常，当前在前台',
       veyraTitle: 'Veyra 手柄模拟',
@@ -43,6 +43,15 @@ window.__ModuleLoader__.load({
       peasyoCrossUnbound: 'PeaSyo4Desk 的键盘映射里还没有按键绑定到 ×（手柄 A 动作）。请在 PeaSyo4Desk 设置中为 × 绑定一个按键。',
       peasyoCheckFailed: '无法检查 PeaSyo4Desk 状态：{error}',
       peasyoNotReadyShort: 'PeaSyo4Desk 尚未就绪，请先确认键盘映射与 × 绑定。',
+      peasyoBackground: 'PeaSyo 后台模式（本地 WebSocket，不抢焦点）',
+      peasyoBackgroundHint: '默认开启：通过 PeaSyo 自己的本地串流控制发送 ×，不切前台、不接管键鼠，窗口可以被其他窗口遮挡（不要最小化）。关闭后改用键盘映射，需要把 PeaSyo 切到前台。仅对 PeaSyo4Desk 生效。',
+      peasyoBackgroundReady: 'PeaSyo 后台模式已就绪（本地 WS，不抢焦点；窗口可被遮挡）',
+      peasyoBackgroundSessionMissing: '未检测到 PeaSyo 的活动串流会话。请先在 PeaSyo 开始串流；或关闭“PeaSyo 后台模式”改用前台键盘映射。',
+      peasyoBackgroundNotReadyShort: 'PeaSyo 后台模式未就绪：请先开始串流，或关闭后台模式改用前台键盘映射。',
+      peasyoBackgroundKeyLabel: 'Cross（后台 WS）',
+      targetBackgroundPeasyoBg: '窗口正常；后台模式无需切到前台，可被遮挡',
+      disclaimerBackground: 'PeaSyo 后台模式：不会切到前台、不接管键鼠，目标窗口可被其他窗口遮挡（不要最小化）。命中词条、达到次数/时间上限或手动停止时结束。',
+      manualStopBackground: '手动停止：点击“停止”。后台模式不会因为切回本页而停止。',
       otherUnsupported: '当前只支持 Veyra 或 PeaSyo4Desk 的自动映射。请选择 Veyra 或 PeaSyo4Desk 窗口；如需直接发送键盘按键，请改用直接按键模式。',
       otherDirectKey: '直接按键模式：将向前台窗口直接发送按键。',
       otherUnsupportedShort: '当前目标不是 Veyra 或 PeaSyo4Desk，请选择受支持的窗口。',
@@ -141,14 +150,14 @@ window.__ModuleLoader__.load({
       subtitle: 'Works with Veyra or PeaSyo4Desk PS5 streaming to read Nioh 3 soul-core reroll candidates row by row, rerolls with the mapped X button, and stops with an alert when an entry name + effect matches.',
       localOnly: 'Runs locally',
       step1: 'Choose the target app',
-      step1Hint: 'Select the Veyra or PeaSyo4Desk window that shows the game. It is brought to the foreground when the loop starts.',
+      step1Hint: 'Select the Veyra or PeaSyo4Desk window that shows the game. PeaSyo background mode does not switch to the foreground; Veyra foreground mode does on start.',
       windowSelect: 'Visible windows',
       refresh: 'Refresh processes',
       noWindows: 'No visible windows found',
       windowOption: '{name} · {title} (PID {pid})',
       unavailable: 'window unavailable',
       targetMissing: 'The target window closed. Refresh and select it again.',
-      targetMinimized: 'The window is minimized; it will be restored on start.',
+      targetMinimized: 'The window is minimized; restore it first (it may be covered, but must not be minimized).',
       targetBackground: 'Window is healthy; it will come to the foreground on start.',
       targetForeground: 'Window is healthy and currently in the foreground.',
       veyraTitle: 'Veyra controller simulation',
@@ -167,6 +176,15 @@ window.__ModuleLoader__.load({
       peasyoCrossUnbound: 'No key is bound to X (PlayStation Cross / action “A”) in PeaSyo4Desk yet. Bind a key to X in PeaSyo4Desk settings.',
       peasyoCheckFailed: 'Could not check PeaSyo4Desk: {error}',
       peasyoNotReadyShort: 'PeaSyo4Desk is not ready. Check its keyboard mapping and X binding first.',
+      peasyoBackground: 'PeaSyo background mode (local WebSocket, no focus stealing)',
+      peasyoBackgroundHint: 'On by default: sends X through PeaSyo’s own local stream control without switching to the foreground or taking over the keyboard/mouse. The PeaSyo window may be covered by other windows (do not minimize it). Turn off to use the foreground keyboard mapping instead. Applies to PeaSyo4Desk only.',
+      peasyoBackgroundReady: 'PeaSyo background mode is ready (local WS, no focus stealing; the window may be covered)',
+      peasyoBackgroundSessionMissing: 'No active PeaSyo stream session was detected. Start streaming in PeaSyo first, or turn off “PeaSyo background mode” to use the foreground keyboard mapping.',
+      peasyoBackgroundNotReadyShort: 'PeaSyo background mode is not ready: start streaming first, or turn off background mode to use the foreground keyboard mapping.',
+      peasyoBackgroundKeyLabel: 'Cross (background WS)',
+      targetBackgroundPeasyoBg: 'Window is healthy; background mode needs no foreground and may be covered',
+      disclaimerBackground: 'PeaSyo background mode: the window is not brought to the foreground and keyboard/mouse input is not captured. The PeaSyo window may be covered by other windows (do not minimize it). The loop stops on a match, an attempt/time limit, or manual stop.',
+      manualStopBackground: 'Manual stop: click Stop. Background mode does not stop when you switch back to this page.',
       otherUnsupported: 'Only Veyra and PeaSyo4Desk auto-mapping are supported. Choose a Veyra or PeaSyo4Desk window, or use direct keyboard mode.',
       otherDirectKey: 'Direct keyboard mode: keys are sent straight to the foreground window.',
       otherUnsupportedShort: 'The target is neither Veyra nor PeaSyo4Desk. Choose a supported window.',
@@ -484,10 +502,16 @@ window.__ModuleLoader__.load({
         const isVeyraTarget = software === 'veyra';
         const isPeasyoTarget = software === 'peasyo';
         const directKeyMode = draft?.input?.mode === 'key';
+        const peasyoBackground = isPeasyoTarget && draft?.input?.peasyoBackground !== false;
         const veyraReady = !!state?.veyra?.ready;
-        const peasyoReady = !!state?.peasyo?.ready;
-        const sourceReady = isVeyraTarget ? veyraReady : isPeasyoTarget ? peasyoReady : directKeyMode;
-        const resolvedKeyLabel = state?.input?.keyLabel || (software === 'peasyo' ? state?.peasyo?.keyLabel : state?.veyra?.keyLabel) || '';
+        // Both transports are reported so toggling the draft checkbox reflects
+        // immediately, before the debounced settings save reaches the backend.
+        const peasyoReady = !!(state?.peasyo?.keyboard ? state.peasyo.keyboard.ready : state?.peasyo?.ready);
+        const peasyoWsReady = state?.peasyo?.session?.available === true;
+        const sourceReady = isVeyraTarget ? veyraReady : isPeasyoTarget ? (peasyoBackground ? peasyoWsReady : peasyoReady) : directKeyMode;
+        const resolvedKeyLabel = state?.input?.keyLabel || (software === 'peasyo'
+          ? (peasyoBackground ? t('peasyoBackgroundKeyLabel') : (state?.peasyo?.keyboard?.keyLabel || state?.peasyo?.keyLabel))
+          : state?.veyra?.keyLabel) || '';
         const targetRows = Array.isArray(draft?.detection?.targets) ? draft.detection.targets : [];
         const displayTargetRows = targetRows.length > 0 ? targetRows : [{ name: '', effect: '' }];
         const hasIncompleteTarget = targetRows.some((row) => String(row?.effect || '').trim() && !String(row?.name || '').trim());
@@ -500,7 +524,9 @@ window.__ModuleLoader__.load({
         else if (isVeyraTarget) {
           if (!veyraReady) blockReason = t('veyraNotReadyShort');
         } else if (isPeasyoTarget) {
-          if (!peasyoReady) blockReason = t('peasyoNotReadyShort');
+          if (peasyoBackground) {
+            if (!peasyoWsReady) blockReason = t('peasyoBackgroundNotReadyShort');
+          } else if (!peasyoReady) blockReason = t('peasyoNotReadyShort');
         } else if (!directKeyMode) blockReason = t('otherUnsupportedShort');
         if (!blockReason) {
           if (hasIncompleteTarget) blockReason = t('targetNameRequired');
@@ -719,12 +745,17 @@ window.__ModuleLoader__.load({
               : state.veyra?.error ? t('veyraCheckFailed', { error: state.veyra.error })
               : t('veyraDisabledHelp'))
             : isPeasyoTarget
-              ? (state.peasyo?.ready ? `${t('peasyoReady')} · ${t('peasyoMapping', { key: state.peasyo.keyLabel })}`
-                : state.peasyo?.reason === 'config_not_found' ? t('peasyoConfigMissing')
-                : state.peasyo?.reason === 'config_unreadable' ? t('peasyoConfigUnreadable')
-                : state.peasyo?.reason === 'cross_unbound' ? t('peasyoCrossUnbound')
-                : state.peasyo?.error ? t('peasyoCheckFailed', { error: state.peasyo.error })
-                : t('peasyoCheckFailed', { error: state.peasyo?.reason || 'unknown' }))
+              ? (peasyoBackground
+                  ? (peasyoWsReady ? t('peasyoBackgroundReady')
+                    : state.peasyo?.error ? t('peasyoCheckFailed', { error: state.peasyo.error })
+                    : state.peasyo?.session?.error ? t('peasyoCheckFailed', { error: state.peasyo.session.error })
+                    : t('peasyoBackgroundSessionMissing'))
+                  : (peasyoReady ? `${t('peasyoReady')} · ${t('peasyoMapping', { key: state.peasyo.keyLabel })}`
+                    : state.peasyo?.reason === 'config_not_found' ? t('peasyoConfigMissing')
+                    : state.peasyo?.reason === 'config_unreadable' ? t('peasyoConfigUnreadable')
+                    : state.peasyo?.reason === 'cross_unbound' ? t('peasyoCrossUnbound')
+                    : state.peasyo?.error ? t('peasyoCheckFailed', { error: state.peasyo.error })
+                    : t('peasyoCheckFailed', { error: state.peasyo?.reason || 'unknown' })))
               : directKeyMode ? t('otherDirectKey') : t('otherUnsupported');
         const targetSummary = !draft.target
           ? null
@@ -734,7 +765,7 @@ window.__ModuleLoader__.load({
               ? { text: t('targetMinimized'), tone: 'warn' }
               : targetState?.foreground
                 ? { text: t('targetForeground'), tone: 'success' }
-                : { text: t('targetBackground'), tone: 'muted' };
+                : { text: peasyoBackground ? t('targetBackgroundPeasyoBg') : t('targetBackground'), tone: 'muted' };
 
         return h('div', { className: 'ps5a-page', 'data-ps5a': 'root' },
           h('div', { className: 'ps5a-wrap' },
@@ -901,6 +932,10 @@ window.__ModuleLoader__.load({
                   isVeyraTarget ? h('div', { className: 'ps5a-advancedauto' },
                     h(Toggle, { checked: draft.input.autoArm, disabled: isRunning, onChange: (value) => changeDraft((next) => { next.input.autoArm = value; }) }, t('autoArm')),
                     h('p', { className: 'ps5a-hint' }, t('autoArmHint'))
+                  ) : null,
+                  isPeasyoTarget ? h('div', { className: 'ps5a-advancedauto' },
+                    h(Toggle, { checked: draft.input.peasyoBackground !== false, disabled: isRunning, onChange: (value) => changeDraft((next) => { next.input.peasyoBackground = value; }) }, t('peasyoBackground')),
+                    h('p', { className: 'ps5a-hint' }, t('peasyoBackgroundHint'))
                   ) : null
                 )
               ),
@@ -960,8 +995,8 @@ window.__ModuleLoader__.load({
                   blockReason && !isRunning ? h('p', { className: 'ps5a-blocker', role: 'status' }, blockReason) : null,
                   showSettleWarning ? h('p', { className: 'ps5a-blocker' }, t('settleWarning')) : null,
 
-                  h('p', { className: 'ps5a-footnote' }, t('disclaimer')),
-                  h('p', { className: 'ps5a-footnote ps5a-footnote--muted' }, t('manualStop')),
+                  h('p', { className: 'ps5a-footnote' }, peasyoBackground ? t('disclaimerBackground') : t('disclaimer')),
+                  h('p', { className: 'ps5a-footnote ps5a-footnote--muted' }, peasyoBackground ? t('manualStopBackground') : t('manualStop')),
 
                   resultInfo ? h('div', { className: 'ps5a-resultbox' },
                     h('div', { className: 'ps5a-resulthead' },
