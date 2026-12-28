@@ -1,6 +1,6 @@
 # 仁王3刷魂核词条助手（Nioh 3 Soul Core Reroll）
 
-Version **v0.2** (`0.2.0`) · [GitHub repository](https://github.com/tcw-znjt/nioh3-soul-core-reroll)
+Version **v0.3** (`0.3.0`) · [GitHub repository](https://github.com/tcw-znjt/nioh3-soul-core-reroll)
 
 配合 **Veyra 的 PS5 串流**，在《仁王3》的“魂核变化”界面自动刷新候补列表，直到出现目标词条与效果。
 
@@ -11,7 +11,7 @@ Version **v0.2** (`0.2.0`) · [GitHub repository](https://github.com/tcw-znjt/ni
 - 在 DSH 侧栏选择「仁王3刷魂核词条助手」。
 - 选择正在显示游戏画面的 Veyra 窗口。
 - 每个目标分开填写“候补词条名称”和“效果”，效果可以留空。
-- 插件通过 Veyra 自带的键鼠模拟循环发送 `×`（默认映射为空格），每次读取窗口，逐行独立识别候补列表 5 行。
+- 插件通过 Veyra 自带的键鼠模拟循环发送 `×`（默认映射为空格），每次读取窗口，逐行独立识别候补列表 5 行；所有目标只填词条名称、未填效果时，可切换为一次识别整个候补列表。
 - 命中目标后停止并提醒；支持部分匹配、严格匹配、效果留空，以及效果未识别或字母/数字类型不符时的保底停止提醒。
 - 启动时会自动接管 Veyra 键鼠，结束时按 `F1` 释放；切回 DSH 也会触发安全停止。
 
@@ -21,7 +21,7 @@ Version **v0.2** (`0.2.0`) · [GitHub repository](https://github.com/tcw-znjt/ni
 |---|---|
 | `package.json`、`cordis.patch.yml` | 仓库根目录的 Git 安装入口：声明 DSH 组合包，并把导出指向下面的插件包。 |
 | `nioh3-soul-core-reroll/` | 可安装的 DSH 插件包（本地目录安装用）：Host 服务、API、Agent 工具、Client 面板、多语言、运行时辅助程序与测试。 |
-| `nioh3-soul-core-reroll/lib/service.js` | 循环状态机、固定归一化 5 行布局、逐行 OCR、匹配规则与保底逻辑。 |
+| `nioh3-soul-core-reroll/lib/service.js` | 循环状态机、固定归一化 5 行布局、逐行/整列 OCR、匹配规则与保底逻辑。 |
 | `nioh3-soul-core-reroll/client.js` | DSH 中的 React 控制面板。 |
 | `nioh3-soul-core-reroll/tests/service.test.mjs` | 匹配、保底与循环状态机测试。 |
 | `helper/Ps5LoopHelper/` | C# 辅助程序源码：截图、Windows OCR、按键/鼠标注入与提醒。 |
@@ -50,12 +50,12 @@ node --test .\nioh3-soul-core-reroll\tests\service.test.mjs
 
 ## 版本与数据迁移
 
-- 当前版本 `0.2.0`，Git 标签 `v0.2`；`v0.1` 保留为改名前的历史快照。
+- 当前版本 `0.3.0`，Git 标签 `v0.3`；`v0.1`、`v0.2` 保留为历史快照。
 - 设置目录从 `%LOCALAPPDATA%\dsh-ps5-autopilot\` 改为 `%LOCALAPPDATA%\dsh-nioh3-soul-core-reroll\`。首次加载时会将旧设置（以及模板）复制到新目录，旧目录保留作备份。
 - 旧插件包 `@local/ps5-x-autopilot` 已由 `@local/nioh3-soul-core-reroll` 取代；Agent 工具名改为 `nioh3_soul_core_reroll`。
 
 ## Git
 
 - 分支：`main`
-- 当前发布标签：`v0.2`
+- 当前发布标签：`v0.3`
 - 辅助程序的 `bin`/`obj` 构建中间目录、调研参考 `reference/`、本地测试产物 `.scratch/` 和 DSH 检查工具 `tools/` 不纳入版本库；插件运行时 `bin/win-x64-v2/` 随包提交。

@@ -1,8 +1,8 @@
 {
   "name": "@local/nioh3-soul-core-reroll",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Nioh 3 soul-core affix helper streamed through Veyra on PS5: reroll the candidate list with mapped X, detect per-row entry name + effect, then stop and alert.",
+  "description": "Nioh 3 soul-core affix helper streamed through Veyra on PS5: reroll the candidate list with mapped X, detect per-row entry name + effect or whole-list name-only targets, then stop and alert.",
   "type": "module",
   "exports": {
     ".": "./nioh3-soul-core-reroll/index.js",

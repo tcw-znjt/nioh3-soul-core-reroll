@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  AutopilotService, CANDIDATE_ROW_LAYOUT, buildCandidateRows, matchCandidateRows,
+  AutopilotService, CANDIDATE_ROW_LAYOUT, buildCandidateRows, buildWholeListCandidateRows, matchCandidateRows,
   normalizeEffectText, parseCandidateRowBoxes, splitLegacyTargetLine,
 } from '../lib/service.js'
 
@@ -31,10 +31,18 @@ function bandFromRoi(roi) {
 function makeOcrHandler(rowsForFrame) {
   let frame = -1
   return (args) => {
-    const [, , width] = String(args.roi).split(',').map(Number)
+    const [, , width, height] = String(args.roi).split(',').map(Number)
+    const rowsNow = () => typeof rowsForFrame === 'function' ? rowsForFrame(frame) : rowsForFrame
+    // Whole candidate list: the ROI spans all five bands, so one call covers everything.
+    if (height > 0.5) {
+      if (args.lang === 'zh-Hans-CN') frame++
+      const rows = rowsNow()
+      const out = args.lang === 'zh-Hans-CN' && rows ? linesFor(rows) : []
+      return { imageWidth: 1600, imageHeight: 900, lines: out, text: out.map((line) => line.text).join('\n') }
+    }
     const band = bandFromRoi(args.roi)
     if (band === 0 && args.lang === 'zh-Hans-CN' && Math.abs(width - 0.29) < 0.01) frame++
-    const rows = typeof rowsForFrame === 'function' ? rowsForFrame(frame) : rowsForFrame
+    const rows = rowsNow()
     const row = rows?.[band] || null
     const out = []
     if (row) {
@@ -53,12 +61,12 @@ function makeOcrHandler(rowsForFrame) {
   }
 }
 
-async function runMockLoop({ dataDir, targets, rowsForFrame, targetHandle = '4242' }) {
+async function runMockLoop({ dataDir, targets, rowsForFrame, targetHandle = '4242', wholeList = false }) {
   fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify({
     target: { hwnd: targetHandle, pid: 42, processName: 'mock-game', processPath: '', title: 'Mock Game' },
     input: { mode: 'key', keyVk: 32, autoArm: false },
     detection: {
-      mode: 'text', targets, strict: false, ignoreCase: true, ocrLanguage: 'zh-Hans-CN', threshold: 0.86, roi: null, template: null,
+      mode: 'text', targets, strict: false, wholeList, ignoreCase: true, ocrLanguage: 'zh-Hans-CN', threshold: 0.86, roi: null, template: null,
     },
     timing: { settleMs: 200, intervalMs: 20, pressHoldMs: 80, maxAttempts: 5, timeoutMinutes: 1 },
   }), 'utf8')
@@ -179,6 +187,81 @@ test('legacy free-text target splits into name and effect', () => {
   assert.deepEqual(splitLegacyTargetLine('对伤害的反应（武）AA'), { name: '对伤害的反应（武）', effect: 'AA' })
   assert.deepEqual(splitLegacyTargetLine('幸运 +5'), { name: '幸运', effect: '+5' })
   assert.deepEqual(splitLegacyTargetLine('忍术伤害'), { name: '忍术伤害', effect: '' })
+})
+
+test('whole-list rows clean icon noise and match name-only targets', () => {
+  const rows = buildWholeListCandidateRows([
+    { text: '敌 人 的 0 风 状 态 累 积', bounds: [976, 622, 263, 33] },
+    { text: '厶 守 护 灵 技 的 伤 害', bounds: [934, 721, 234, 32] },
+    { text: '+ 2 ． 8 ％', bounds: [1413, 780, 79, 23] },
+  ], 1600, 900, true)
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].nameText, '敌人的风状态累积')
+  assert.equal(rows[1].nameText, '守护灵技的伤害')
+  assert.equal(rows[1].effectNorms.length, 1)
+  const result = matchCandidateRows(rows, [{ name: '守护灵技的伤害', effect: '' }], true, true)
+  assert.equal(result.matched, true)
+})
+
+test('settings: wholeList is validated, saved and loaded', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps5a-test-settings-'))
+  try {
+    const svc = new AutopilotService({ pluginDir, dataDir, log: () => { } })
+    const withEffect = await svc.updateSettings({ detection: { wholeList: true, targets: [{ name: '测试', effect: 'AA' }] } })
+    assert.equal(withEffect.settings.detection.wholeList, false)
+    const state = await svc.updateSettings({ detection: { wholeList: true, targets: [{ name: '测试', effect: '' }] } })
+    assert.equal(state.settings.detection.wholeList, true)
+    await svc.dispose()
+    const reloaded = new AutopilotService({ pluginDir, dataDir, log: () => { } })
+    assert.equal((await reloaded.getState()).settings.detection.wholeList, true)
+    await reloaded.updateSettings({ detection: { wholeList: false } })
+    assert.equal((await reloaded.getState()).settings.detection.wholeList, false)
+    await reloaded.dispose()
+  } finally { fs.rmSync(dataDir, { recursive: true, force: true }) }
+})
+
+test('state machine: whole-list OCR reads the list in one pass for name-only targets', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps5a-test-whole-'))
+  try {
+    const rowsForFrame = [{ name: '追击和近身刺击伤害', effect: '+2.3%' }, { name: '对伤害的反映（刚）', effect: 'AA-' }]
+    const { svc, state, calls } = await runMockLoop({
+      dataDir, wholeList: true, rowsForFrame, targets: [{ name: '对伤害的反映（刚）', effect: '' }],
+    })
+    assert.equal(state.status, 'completed')
+    assert.equal(state.reason, 'target-found')
+    assert.equal(state.attempts, 1)
+    const ocrCalls = calls.filter((call) => call.cmd === 'ocr')
+    assert.equal(ocrCalls.length, 1)
+    const roi = String(ocrCalls[0].args.roi).split(',').map(Number)
+    assert.ok(roi[3] > 0.5)
+    assert.equal(state.lastAttempt.scanMode, 'whole-list')
+    assert.equal(state.lastAttempt.matched, true)
+    assert.equal(calls.filter((call) => call.cmd === 'notify').length, 1)
+    const result = JSON.parse(fs.readFileSync(path.join(dataDir, 'runs', state.runId, 'result.json'), 'utf8'))
+    assert.equal(result.lastAttempt.scanMode, 'whole-list')
+    await svc.dispose()
+  } finally { fs.rmSync(dataDir, { recursive: true, force: true }) }
+})
+
+test('state machine: wholeList setting is ignored when any target has an effect', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps5a-test-whole-fallback-'))
+  try {
+    const { svc, state, calls } = await runMockLoop({
+      dataDir, wholeList: true, targets: [{ name: '对伤害的反映（刚）', effect: 'AA-' }],
+      rowsForFrame: [{ name: '对伤害的反映（刚）', effect: 'AA-' }],
+    })
+    assert.equal(state.status, 'completed')
+    assert.equal(state.reason, 'target-found')
+    const ocrCalls = calls.filter((call) => call.cmd === 'ocr')
+    assert.ok(ocrCalls.length > 1)
+    for (const call of ocrCalls) {
+      const roi = String(call.args.roi).split(',').map(Number)
+      assert.ok(roi[3] < 0.5)
+    }
+    assert.equal(state.lastAttempt.scanMode, 'per-row')
+    assert.equal(svc.settings.detection.wholeList, false)
+    await svc.dispose()
+  } finally { fs.rmSync(dataDir, { recursive: true, force: true }) }
 })
 
 test('real loop state machine: two attempts, per-row OCR, hit, stop and notify', async () => {

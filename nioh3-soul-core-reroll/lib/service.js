@@ -59,6 +59,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     mode: 'text',
     targets: [{ name: '', effect: '' }],
     strict: false,
+    wholeList: false,
     ignoreCase: true,
     ocrLanguage: 'zh-Hans-CN',
     threshold: 0.86,
@@ -222,6 +223,24 @@ export function buildCandidateRows(lines, imageWidth, imageHeight, ignoreCase = 
     row.allNorm = [row.nameNorm, ...row.effectNorms].join('|')
   }
   return rows
+}
+
+/**
+ * Whole-list OCR returns every candidate row in one pass. Reuse the coordinate
+ * grouping above, then apply the same noise cleanup as the per-row parser so
+ * icon fragments and stray digits between CJK characters do not break names.
+ */
+export function buildWholeListCandidateRows(lines, imageWidth, imageHeight, ignoreCase = false) {
+  return buildCandidateRows(lines, imageWidth, imageHeight, ignoreCase).map((row) => {
+    const nameText = sanitizeBandName([row.nameText])
+    const nameNorm = compact(nameText, ignoreCase)
+    return {
+      ...row,
+      nameText,
+      nameNorm,
+      allNorm: [nameNorm, ...row.effectNorms].join('|'),
+    }
+  })
 }
 
 function sanitizeBandName(pieces) {
@@ -390,10 +409,11 @@ function mergeLoadedSettings(raw) {
     if (typeof raw.input.autoArm === 'boolean') merged.input.autoArm = raw.input.autoArm
   }
   if (raw.detection && typeof raw.detection === 'object') {
-    for (const key of ['mode', 'strict', 'ignoreCase', 'ocrLanguage', 'threshold', 'roi', 'template']) {
+    for (const key of ['mode', 'strict', 'wholeList', 'ignoreCase', 'ocrLanguage', 'threshold', 'roi', 'template']) {
       if (raw.detection[key] !== undefined && raw.detection[key] !== null) merged.detection[key] = raw.detection[key]
     }
     if (typeof merged.detection.strict !== 'boolean') merged.detection.strict = false
+    if (typeof merged.detection.wholeList !== 'boolean') merged.detection.wholeList = false
     if (Array.isArray(raw.detection.targets)) {
       const rows = raw.detection.targets
         .filter((row) => row && typeof row === 'object')
@@ -406,6 +426,7 @@ function mergeLoadedSettings(raw) {
     if (raw.detection.roi === null) merged.detection.roi = null
     if (raw.detection.template === null) merged.detection.template = null
     if (raw.detection.mode !== 'text' && raw.detection.mode !== 'image') merged.detection.mode = 'text'
+    if (merged.detection.targets.some((row) => String(row.effect || '').trim())) merged.detection.wholeList = false
   }
   if (raw.timing && typeof raw.timing === 'object') {
     for (const key of ['settleMs', 'intervalMs', 'pressHoldMs', 'maxAttempts', 'timeoutMinutes']) {
@@ -647,6 +668,8 @@ export class AutopilotService {
         next.detection.targets = targets.length > 0 ? targets : [{ name: '', effect: '' }]
       }
       if (d.strict !== undefined) next.detection.strict = Boolean(d.strict)
+      if (d.wholeList !== undefined) next.detection.wholeList = Boolean(d.wholeList)
+      if (next.detection.targets.some((row) => String(row.effect || '').trim())) next.detection.wholeList = false
       if (d.ignoreCase !== undefined) next.detection.ignoreCase = Boolean(d.ignoreCase)
       if (d.ocrLanguage !== undefined) {
         if (!['zh-Hans-CN', 'en-US'].includes(d.ocrLanguage)) throw new ServiceError('invalid_settings', 'OCR 语言仅支持简体中文或英文')
@@ -883,32 +906,47 @@ export class AutopilotService {
     const d = this.settings.detection
     const { targets } = this.#validateDetection()
     if (d.mode === 'text') {
-      // Recognize every candidate band independently. Each effect therefore
-      // belongs to the row it was cropped from by construction; there is no
-      // cross-row coordinate pairing to mis-assign values.
+      // Whole-list OCR is only allowed when every target is a name-only term:
+      // with effects configured, each row must keep its own effect box OCR.
+      const scanMode = d.wholeList === true && targets.every((target) => !target.effect) ? 'whole-list' : 'per-row'
       const rows = []
       try {
-        for (let index = 0; index < CANDIDATE_ROW_LAYOUT.length; index++) {
-          const band = CANDIDATE_ROW_LAYOUT[index]
-          const height = band.y1 - band.y0
-          // Separate fixed boxes for the name and the right-aligned effect.
-          const nameRoi = [CANDIDATE_BAND_X0, band.y0, 0.865 - CANDIDATE_BAND_X0, height].map((value) => value.toFixed(5)).join(',')
-          const effectRoi = [0.865, band.y0, CANDIDATE_BAND_X1 - 0.865, height].map((value) => value.toFixed(5)).join(',')
-          const rowRoi = [CANDIDATE_BAND_X0, band.y0, CANDIDATE_BAND_X1 - CANDIDATE_BAND_X0, height].map((value) => value.toFixed(5)).join(',')
-          const nameOcr = await this.helper.call('ocr', { image: shotPath, lang: 'zh-Hans-CN', roi: nameRoi, pad: 40 }, 15000)
-          // The full row band gives the clearest read for numeric effects and
-          // gives the recognizer text context; fall back to an effect-only box
-          // if no effect value was found there.
-          const zhRowOcr = await this.helper.call('ocr', { image: shotPath, lang: 'zh-Hans-CN', roi: rowRoi, pad: 40 }, 15000)
-          const enRowOcr = await this.helper.call('ocr', { image: shotPath, lang: 'en-US', roi: rowRoi, pad: 40 }, 15000)
-          let row = parseCandidateRowBoxes(nameOcr.lines, zhRowOcr.lines, enRowOcr.lines, d.ignoreCase, index + 1)
-          if (row.effectNorms.length === 0) {
-            const zhEffectOcr = await this.helper.call('ocr', { image: shotPath, lang: 'zh-Hans-CN', roi: effectRoi, pad: 40 }, 15000)
-            const enEffectOcr = await this.helper.call('ocr', { image: shotPath, lang: 'en-US', roi: effectRoi, pad: 40 }, 15000)
-            const withEffects = parseCandidateRowBoxes(nameOcr.lines, zhEffectOcr.lines, enEffectOcr.lines, d.ignoreCase, index + 1)
-            if (withEffects.effectNorms.length > 0) row = withEffects
+        if (scanMode === 'whole-list') {
+          const top = CANDIDATE_ROW_LAYOUT[0].y0
+          const bottom = CANDIDATE_ROW_LAYOUT[CANDIDATE_ROW_LAYOUT.length - 1].y1
+          const roi = [CANDIDATE_BAND_X0, top, CANDIDATE_BAND_X1 - CANDIDATE_BAND_X0, bottom - top]
+            .map((value) => value.toFixed(5)).join(',')
+          const lang = d.ocrLanguage === 'en-US' ? 'en-US' : 'zh-Hans-CN'
+          const wholeOcr = await this.helper.call('ocr', { image: shotPath, lang, roi, pad: 40 }, 15000)
+          rows.push(...buildWholeListCandidateRows(
+            wholeOcr.lines, Number(wholeOcr.imageWidth) || 1600, Number(wholeOcr.imageHeight) || 900, d.ignoreCase,
+          ))
+        } else {
+          // Recognize every candidate band independently. Each effect therefore
+          // belongs to the row it was cropped from by construction; there is no
+          // cross-row coordinate pairing to mis-assign values.
+          for (let index = 0; index < CANDIDATE_ROW_LAYOUT.length; index++) {
+            const band = CANDIDATE_ROW_LAYOUT[index]
+            const height = band.y1 - band.y0
+            // Separate fixed boxes for the name and the right-aligned effect.
+            const nameRoi = [CANDIDATE_BAND_X0, band.y0, 0.865 - CANDIDATE_BAND_X0, height].map((value) => value.toFixed(5)).join(',')
+            const effectRoi = [0.865, band.y0, CANDIDATE_BAND_X1 - 0.865, height].map((value) => value.toFixed(5)).join(',')
+            const rowRoi = [CANDIDATE_BAND_X0, band.y0, CANDIDATE_BAND_X1 - CANDIDATE_BAND_X0, height].map((value) => value.toFixed(5)).join(',')
+            const nameOcr = await this.helper.call('ocr', { image: shotPath, lang: 'zh-Hans-CN', roi: nameRoi, pad: 40 }, 15000)
+            // The full row band gives the clearest read for numeric effects and
+            // gives the recognizer text context; fall back to an effect-only box
+            // if no effect value was found there.
+            const zhRowOcr = await this.helper.call('ocr', { image: shotPath, lang: 'zh-Hans-CN', roi: rowRoi, pad: 40 }, 15000)
+            const enRowOcr = await this.helper.call('ocr', { image: shotPath, lang: 'en-US', roi: rowRoi, pad: 40 }, 15000)
+            let row = parseCandidateRowBoxes(nameOcr.lines, zhRowOcr.lines, enRowOcr.lines, d.ignoreCase, index + 1)
+            if (row.effectNorms.length === 0) {
+              const zhEffectOcr = await this.helper.call('ocr', { image: shotPath, lang: 'zh-Hans-CN', roi: effectRoi, pad: 40 }, 15000)
+              const enEffectOcr = await this.helper.call('ocr', { image: shotPath, lang: 'en-US', roi: effectRoi, pad: 40 }, 15000)
+              const withEffects = parseCandidateRowBoxes(nameOcr.lines, zhEffectOcr.lines, enEffectOcr.lines, d.ignoreCase, index + 1)
+              if (withEffects.effectNorms.length > 0) row = withEffects
+            }
+            rows.push(row)
           }
-          rows.push(row)
         }
       } catch (error) {
         throw this.#errorPayload(error)
@@ -930,7 +968,7 @@ export class AutopilotService {
             ? `命中：${matchedTerms.join('、')}${fallbackTerms.length > 0 ? `；另有名称命中但效果未识别：${fallbackTerms.join('、')}` : ''}${mismatchTerms.length > 0 ? `；另有名称命中但效果类型不一致：${mismatchTerms.join('、')}` : ''}`
             : `候补列表未命中：${targets.map(formatTarget).join('、')}`
       return {
-        kind: 'text', matched: result.matched, effectUnrecognized, effectTypeMismatch, reviewReason: result.reviewReason ?? null,
+        kind: 'text', scanMode, matched: result.matched, effectUnrecognized, effectTypeMismatch, reviewReason: result.reviewReason ?? null,
         hits: result.details, targets, rowsCount: rows.length,
         summary, recognized: recognized.slice(0, 1200), matchedTerms, fallbackTerms, mismatchTerms,
       }
@@ -963,7 +1001,7 @@ export class AutopilotService {
     const started = Date.now()
     const result = await this.#detect(this.paths.preview)
     this.state.lastTest = {
-      at: nowIso(), matched: result.matched, kind: result.kind, summary: result.summary,
+      at: nowIso(), matched: result.matched, kind: result.kind, scanMode: result.scanMode ?? null, summary: result.summary,
       score: result.score ?? null, recognized: result.recognized ?? null, elapsedMs: Date.now() - started,
       effectUnrecognized: result.effectUnrecognized === true,
       effectTypeMismatch: result.effectTypeMismatch === true,
@@ -987,7 +1025,8 @@ export class AutopilotService {
     this.state.latestShot = null
     this.state.lastAttempt = null
     const testLabel = result.effectTypeMismatch ? '名称命中但效果类型不一致（保底）' : result.effectUnrecognized ? '名称命中但效果未识别（保底）' : result.matched ? '命中' : '未命中'
-    this.#appendLog(result.effectUnrecognized || result.effectTypeMismatch ? 'warn' : result.matched ? 'success' : 'info', `试检${testLabel}：${result.summary}（${Date.now() - started} ms，不按键）`)
+    const scanLabel = result.scanMode === 'whole-list' ? '整列检测' : result.scanMode === 'per-row' ? '逐行检测' : ''
+    this.#appendLog(result.effectUnrecognized || result.effectTypeMismatch ? 'warn' : result.matched ? 'success' : 'info', `试检${scanLabel ? `（${scanLabel}）` : ''}${testLabel}：${result.summary}（${Date.now() - started} ms，不按键）`)
     return { state: await this.getState(), detection: clone(result) }
   }
 
@@ -1168,7 +1207,7 @@ export class AutopilotService {
       }
       runCtx.lastDetection = detection
       this.state.lastAttempt = {
-        attempt: this.state.attempts, at: nowIso(), matched: detection.matched, kind: detection.kind,
+        attempt: this.state.attempts, at: nowIso(), matched: detection.matched, kind: detection.kind, scanMode: detection.scanMode ?? null,
         summary: detection.summary, score: detection.score ?? null, recognized: detection.recognized ?? null,
         bounds: detection.bounds ?? null, sequence: this.latestShotSeq,
         effectUnrecognized: detection.effectUnrecognized === true, fallbackTerms: detection.fallbackTerms ?? [],

@@ -45,6 +45,11 @@ window.__ModuleLoader__.load({
       targetNameRequired: '有一行只填了效果，请补上词条名称。',
       strictMatch: '严格匹配',
       strictHint: '关闭：词条、效果都按部分文字包含匹配。开启：词条名称必须完全一致，填写了效果时效果也必须完全一致。每行目标独立命中。',
+      wholeList: '整个候补列表检测',
+      wholeListHint: '仅当所有目标只填写词条名称、没有填写效果时可用；勾选后一次识别整个候补列表，跳过逐行检测。填写效果后会自动改回逐行检测。',
+      wholeListAutoOff: '已填写效果，整列检测已取消，自动改用逐行检测。',
+      scanWholeList: '整列检测',
+      scanPerRow: '逐行检测',
       ignoreCase: '忽略大小写',
       ocrLang: '识别语言',
       langZh: '简体中文',
@@ -149,6 +154,11 @@ window.__ModuleLoader__.load({
       targetNameRequired: 'A row has an effect but no entry name. Add the entry name.',
       strictMatch: 'Strict matching',
       strictHint: 'Off: name and effect use partial text matching. On: the name must match exactly, and the effect must also match exactly when provided. Each target row is an independent alternative.',
+      wholeList: 'Detect whole candidate list',
+      wholeListHint: 'Available when every target has an entry name and no effect. Reads the whole candidate list in one pass instead of row by row; if any effect is filled in, row-by-row detection is used automatically.',
+      wholeListAutoOff: 'An effect was entered, so whole-list detection was turned off and row-by-row detection will be used.',
+      scanWholeList: 'Whole-list detection',
+      scanPerRow: 'Row-by-row detection',
       ignoreCase: 'Ignore case',
       ocrLang: 'OCR language',
       langZh: '简体中文',
@@ -435,6 +445,8 @@ window.__ModuleLoader__.load({
         const displayTargetRows = targetRows.length > 0 ? targetRows : [{ name: '', effect: '' }];
         const hasIncompleteTarget = targetRows.some((row) => String(row?.effect || '').trim() && !String(row?.name || '').trim());
         const completeTargets = targetRows.filter((row) => String(row?.name || '').trim());
+        const hasAnyEffect = targetRows.some((row) => String(row?.effect || '').trim());
+        const canWholeList = completeTargets.length > 0 && !hasAnyEffect;
 
         let blockReason = '';
         if (!draft?.target) blockReason = t('targetRequired');
@@ -459,11 +471,20 @@ window.__ModuleLoader__.load({
         };
 
         const updateTargetRow = (index, field, value) => {
+          let wholeListAutoOff = false;
           changeDraft((next) => {
             const rows = ensureTargetRows(next);
             while (rows.length <= index) rows.push({ name: '', effect: '' });
             rows[index][field] = value;
+            if (field === 'effect' && String(value).trim() && next.detection.wholeList === true) {
+              next.detection.wholeList = false;
+              wholeListAutoOff = true;
+            }
           });
+          if (wholeListAutoOff) {
+            setNoticeTone('info');
+            setNotice(t('wholeListAutoOff'));
+          }
         };
 
         const addTargetRow = () => {
@@ -614,6 +635,7 @@ window.__ModuleLoader__.load({
         const showSettleWarning = Number(draft.timing.settleMs) < 800 && !isRunning;
         const statusLabel = state.status;
         const sourceReady = !!state.veyra?.ready;
+        const scanModeLabel = resultInfo?.scanMode === 'whole-list' ? t('scanWholeList') : resultInfo?.scanMode === 'per-row' ? t('scanPerRow') : '';
         const targetSummary = !draft.target
           ? null
           : targetState && targetState.exists === false
@@ -726,6 +748,7 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'ps5a-optionsrow' },
                     h(Toggle, { checked: draft.detection.strict === true, disabled: isRunning, onChange: (value) => changeDraft((next) => { next.detection.strict = value; }) }, t('strictMatch')),
                     h(Toggle, { checked: draft.detection.ignoreCase, disabled: isRunning, onChange: (value) => changeDraft((next) => { next.detection.ignoreCase = value; }) }, t('ignoreCase')),
+                    h(Toggle, { checked: canWholeList && draft.detection.wholeList === true, disabled: isRunning || !canWholeList, onChange: (value) => changeDraft((next) => { next.detection.wholeList = value; }) }, t('wholeList')),
                     h('label', { className: 'ps5a-inlinefield' },
                       h('span', { className: 'ps5a-label ps5a-label--inline' }, t('ocrLang')),
                       h('select', { className: 'ps5a-select ps5a-select--compact', value: draft.detection.ocrLanguage, disabled: isRunning,
@@ -736,6 +759,7 @@ window.__ModuleLoader__.load({
                     )
                   ),
                   h('p', { className: 'ps5a-hint ps5a-hint--block' }, t('strictHint')),
+                  h('p', { className: 'ps5a-hint ps5a-hint--block' }, t('wholeListHint')),
                   h('p', { className: 'ps5a-hint ps5a-hint--block' }, t('testHint'))
                 ),
 
@@ -833,7 +857,7 @@ window.__ModuleLoader__.load({
                       h('span', { className: 'ps5a-label' }, t('lastResult')),
                       h('span', { className: `ps5a-badge ${resultBadge.className}` }, resultBadge.label)
                     ),
-                    h('div', { className: 'ps5a-resultline' }, `${resultInfo.attempt ? `#${resultInfo.attempt} · ` : ''}${resultInfo.summary}`),
+                    h('div', { className: 'ps5a-resultline' }, `${resultInfo.attempt ? `#${resultInfo.attempt} · ` : ''}${scanModeLabel ? `${scanModeLabel} · ` : ''}${resultInfo.summary}`),
                     resultInfo.recognized ? h('details', { className: 'ps5a-ocrdetails' },
                       h('summary', null, t('recognized')),
                       h('pre', { className: 'ps5a-ocrtext' }, resultInfo.recognized)
@@ -869,7 +893,7 @@ window.__ModuleLoader__.load({
             h('footer', { className: 'ps5a-footer' },
               h('span', null, 'Nioh 3 Soul Core Reroll'),
               h('span', { className: 'ps5a-footerdot' }, '·'),
-              h('span', null, 'v0.2.0')
+              h('span', null, 'v0.3.0')
             )
           )
         );

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Nioh 3 soul core affix helper",
-    "description": "Works with Veyra's PS5 streaming to reroll Nioh 3 soul-core candidates using the mapped X key. Reads each candidate row's entry name and effect, then stops and alerts on a match or a safety review stop. Supports partial/strict matching and an optional effect."
+    "description": "Works with Veyra's PS5 streaming to reroll Nioh 3 soul-core candidates using the mapped X key. Reads each candidate row's entry name and effect, then stops and alerts on a match or a safety review stop. Supports partial/strict matching, an optional effect, and whole-list detection when every target is name-only."
   }
 }
