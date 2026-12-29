@@ -66,6 +66,7 @@ npm run version:sync # 同步根 package.json 与 client.js VERSION
 - 不入库：`.scratch/`、`reference/`、`tools/`、helper 的 `bin/`/`obj/`；运行时 `nioh3-soul-core-reroll/bin/win-x64-v2/` 随包提交。
 - 测试用 mock helper（`service.test.mjs:77` `runMockLoop`），跑的是真实 `AutopilotService` 状态机。
 - OCR 帧缓存只能用独立位图（`LoadIndependentBitmap`）：`new Bitmap(path)` 或 `Bitmap.Clone` 来源位图会持续锁住 `latest.png`，使下一帧截图替换报 `Access to the path is denied.`。
+- DSH 桌面 profile 曾同时启用旧测试包 `@local/nioh3-soul-core-reroll-test`（`0.5.0-beta.1`，`.scratch/test-bundle/`）和正式插件，导致面板 HTTP 路由可能落到旧实例；2026-12-30 已从 profile 移除测试包，只保留指向工作区的 `@local/nioh3-soul-core-reroll`，不要再安装测试包。
 - `settleMs` 最小 200；当前默认 200，OCR 读到过场画面时建议用户在高级设置调大等待。
 
 ## 最近更新
