@@ -15,6 +15,100 @@ namespace Ps5LoopHelper;
 
 internal static class OcrCommands
 {
+    // The plugin issues ~15-19 OCR calls per frame against the same screenshot.
+    // Decoding the full PNG and copying out each ROI was ~33 ms of every ~40 ms
+    // call. Cache the last decoded frame and copy ROI pixels directly for the
+    // common scale=1/no-filter path; OCR inputs stay pixel-identical.
+    private static readonly object SourceLock = new();
+    private static string? _sourcePath;
+    private static DateTime _sourceWrite;
+    private static long _sourceLength;
+    private static Bitmap? _sourceBitmap;
+    private static readonly Dictionary<string, OcrEngine?> EngineCache = new();
+
+    private static Bitmap GetSourceBitmap(string path)
+    {
+        var write = File.GetLastWriteTimeUtc(path);
+        var length = new FileInfo(path).Length;
+        lock (SourceLock)
+        {
+            if (_sourceBitmap != null && _sourcePath == path && _sourceWrite == write && _sourceLength == length)
+                return _sourceBitmap;
+            _sourceBitmap?.Dispose();
+            using (var raw = new Bitmap(path))
+            {
+                _sourceBitmap = raw.Clone(new Rectangle(0, 0, raw.Width, raw.Height), PixelFormat.Format24bppRgb);
+            }
+            _sourcePath = path;
+            _sourceWrite = write;
+            _sourceLength = length;
+            return _sourceBitmap;
+        }
+    }
+
+    private static Bitmap CopyWithPadding(Bitmap source, int rx, int ry, int rw, int rh, int pad)
+    {
+        int width = rw + pad * 2, height = rh + pad * 2;
+        var canvas = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+        var dst = canvas.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
+        var src = source.LockBits(new Rectangle(rx, ry, rw, rh), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        try
+        {
+            int dstStride = dst.Stride, srcStride = src.Stride;
+            int dstRowBytes = Math.Abs(dstStride);
+            byte[] zeros = new byte[dstRowBytes];
+            for (int y = 0; y < height; y++)
+                Marshal.Copy(zeros, 0, IntPtr.Add(dst.Scan0, y * dstStride), dstRowBytes);
+            byte[] row = new byte[rw * 3];
+            for (int y = 0; y < rh; y++)
+            {
+                Marshal.Copy(IntPtr.Add(src.Scan0, y * srcStride), row, 0, rw * 3);
+                Marshal.Copy(row, 0, IntPtr.Add(dst.Scan0, (y + pad) * dstStride + pad * 3), rw * 3);
+            }
+        }
+        finally
+        {
+            source.UnlockBits(src);
+            canvas.UnlockBits(dst);
+        }
+        return canvas;
+    }
+
+    private static Bitmap BuildCanvas(Bitmap source, int rx, int ry, int rw, int rh, int sw, int sh,
+        int pad, double scale, bool grayscale, bool contrast)
+    {
+        if (Math.Abs(scale - 1) <= 0.001 && !grayscale && !contrast)
+            return CopyWithPadding(source, rx, ry, rw, rh, pad);
+
+        using var cropped = source.Clone(new Rectangle(rx, ry, rw, rh), PixelFormat.Format24bppRgb);
+        var canvas = new Bitmap(sw + pad * 2, sh + pad * 2, PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(canvas))
+        {
+            g.Clear(Color.Black);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            if (grayscale)
+            {
+                using var attrs = new ImageAttributes();
+                attrs.SetColorMatrix(new ColorMatrix(new[]
+                {
+                    new[] { 0.299f, 0.299f, 0.299f, 0f, 0f },
+                    new[] { 0.587f, 0.587f, 0.587f, 0f, 0f },
+                    new[] { 0.114f, 0.114f, 0.114f, 0f, 0f },
+                    new[] { 0f, 0f, 0f, 1f, 0f },
+                    new[] { 0f, 0f, 0f, 0f, 1f },
+                }));
+                g.DrawImage(cropped, new Rectangle(pad, pad, sw, sh), 0, 0, rw, rh, GraphicsUnit.Pixel, attrs);
+            }
+            else
+            {
+                g.DrawImage(cropped, new Rectangle(pad, pad, sw, sh), 0, 0, rw, rh, GraphicsUnit.Pixel);
+            }
+        }
+        if (contrast) ApplyAutoContrast(canvas);
+        return canvas;
+    }
+
     public static Dictionary<string, object?> Recognize(Dictionary<string, object?> args)
     {
         string path = Path.GetFullPath(Args.Str(args, "image"));
@@ -42,7 +136,7 @@ internal static class OcrCommands
         string? tempPath = null;
         string inputPath = path;
         int rx, ry, rw, rh, fullWidth, fullHeight;
-        using (var bitmap = new Bitmap(path))
+        var bitmap = GetSourceBitmap(path);
         {
             fullWidth = bitmap.Width;
             fullHeight = bitmap.Height;
@@ -60,33 +154,8 @@ internal static class OcrCommands
                 // machine. Crop/scale/pad with GDI+ first; black padding also keeps the Windows
                 // recognizer from ignoring short right-aligned values such as "B-".
                 tempPath = Path.Combine(Path.GetTempPath(), $"ps5-loop-helper-ocr-{Guid.NewGuid():N}.png");
-                using var cropped = bitmap.Clone(new Rectangle(rx, ry, rw, rh), PixelFormat.Format24bppRgb);
                 int sw = (int)Math.Round(rw * scale), sh = (int)Math.Round(rh * scale);
-                using var canvas = new Bitmap(sw + pad * 2, sh + pad * 2, PixelFormat.Format24bppRgb);
-                using (var g = Graphics.FromImage(canvas))
-                {
-                    g.Clear(Color.Black);
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    if (grayscale)
-                    {
-                        using var attrs = new ImageAttributes();
-                        attrs.SetColorMatrix(new ColorMatrix(new[]
-                        {
-                            new[] { 0.299f, 0.299f, 0.299f, 0f, 0f },
-                            new[] { 0.587f, 0.587f, 0.587f, 0f, 0f },
-                            new[] { 0.114f, 0.114f, 0.114f, 0f, 0f },
-                            new[] { 0f, 0f, 0f, 1f, 0f },
-                            new[] { 0f, 0f, 0f, 0f, 1f },
-                        }));
-                        g.DrawImage(cropped, new Rectangle(pad, pad, sw, sh), 0, 0, rw, rh, GraphicsUnit.Pixel, attrs);
-                    }
-                    else
-                    {
-                        g.DrawImage(cropped, new Rectangle(pad, pad, sw, sh), 0, 0, rw, rh, GraphicsUnit.Pixel);
-                    }
-                }
-                if (contrast) ApplyAutoContrast(canvas);
+                using var canvas = BuildCanvas(bitmap, rx, ry, rw, rh, sw, sh, pad, scale, grayscale, contrast);
                 canvas.Save(tempPath, ImageFormat.Png);
                 inputPath = tempPath;
             }
@@ -176,6 +245,17 @@ internal static class OcrCommands
     }
 
     private static OcrEngine? CreateEngine(string languageTag)
+    {
+        lock (EngineCache)
+        {
+            if (EngineCache.TryGetValue(languageTag, out var cached)) return cached;
+            var created = CreateEngineCore(languageTag);
+            EngineCache[languageTag] = created;
+            return created;
+        }
+    }
+
+    private static OcrEngine? CreateEngineCore(string languageTag)
     {
         try
         {

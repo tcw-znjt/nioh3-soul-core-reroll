@@ -9,8 +9,8 @@
 
 ## 当前状态（2026-12-29）
 
-- 版本 **v0.5.1**（`0.5.1`），分支 `main`，标签 `v0.5.1`，已推送并发布 GitHub Release。
-- 最近提交：`5cf589e` Release v0.5.1（默认 `settleMs` 1600→200、`intervalMs` 300→20；移除旧的「等待 <800ms」面板警告）；`5b5061b` 新增本文件。
+- 版本 **v0.5.2**（`0.5.2`），分支 `main`，标签 `v0.5.2`，已推送并发布 GitHub Release。
+- 最近提交：Release v0.5.2 —— helper OCR 效率优化：`OcrCommands.cs` 增加帧缓存、快速 ROI 像素拷贝、OCR 引擎缓存；逐行 OCR 约 700–1000ms → 150–160ms，OCR 输出与旧版逐调用一致（84 次对比 0 差异）；已重建 `bin/win-x64-v2/`。
 - 验证：`npm run check` 通过；`npm test` 28 项通过。
 - 待办：暂无。
 
@@ -33,7 +33,7 @@
 | 循环主流程（按 ×→等待→截图→检测→判定→间隔） | `service.js:1390` `#runLoop`；`start` `:1339`；`stop` `:1587`；结束归档 `:1517` `#finishRun`、错误分类 `:1492` `#finishWithError` | `service.test.mjs` 状态机/循环测试 |
 | 默认时间参数与计时 | `service.js:36`（`settleMs=200`、`intervalMs=20`、`pressHoldMs=80`、`maxAttempts=0`、`timeoutMinutes=120`）；循环使用 `:1418`（settle）、`:1487-1488`（interval）；上限判断 `:1397-1398,1481-1486` | 改默认值同步 `service.test.mjs` 与两份 README；面板输入范围在 `client.js:912-919` |
 | 截图/预览/裁剪 | `service.js:927` `#captureInto`、`:941` `capturePreview`；helper `Commands.cs:265` `Capture`（PrintWindow 客户区）、`ClientCropRect` `:335`、`Crop` `:381` | 截图黑屏判断 `IsEffectivelyBlack` `:366` |
-| OCR 检测（逐行/整列/补识别） | `service.js:1073` `#detect`：整列 `:1083-1092`、逐行 `:1093-1118`、缺失效果补识别 `:1025` `#recoverMissingEffects` + `#pickRecoveredEffect` `:1000`；helper `OcrCommands.cs:18` `Recognize`（ROI/scale/grayscale/contrast） | 行解析 `buildCandidateRows` `:133`、`buildWholeListCandidateRows` `:201`、`parseCandidateRowBoxes` `:275`、`parseCandidateBand` `:233`；整列仅在所有目标无效果时生效 |
+| OCR 检测（逐行/整列/补识别） | `service.js:1073` `#detect`：整列 `:1083-1092`、逐行 `:1093-1118`、缺失效果补识别 `:1025` `#recoverMissingEffects` + `#pickRecoveredEffect` `:1000`；helper `OcrCommands.cs:18` `Recognize`（ROI/scale/grayscale/contrast；帧缓存 `GetSourceBitmap`、快速 ROI 拷贝 `CopyWithPadding`/`BuildCanvas`、引擎缓存 `EngineCache`） | 行解析 `buildCandidateRows` `:133`、`buildWholeListCandidateRows` `:201`、`parseCandidateRowBoxes` `:275`、`parseCandidateBand` `:233`；整列仅在所有目标无效果时生效；改 `OcrCommands.cs` 后需 `dotnet publish` 重建 helper |
 | 匹配规则（部分/严格/效果归一化/保底） | `service.js:295` `matchCandidateRows`；归一化 `compact` `:63`、`normalizeEffectText` `:73`、`effectKind` `:89`；保底/类型不符判定 `:1123-1138` 与循环停止 `:1460-1478` | `service.test.mjs` 匹配/保底 7 条；改匹配语义先看这些 |
 | 检测布局坐标（Veyra/PeaSyo 分开） | `software.js:52-66` 五行 y 带（`CANDIDATE_ROW_LAYOUT_VEYRA/PEASYO`）、`:71-94` `CANDIDATE_LAYOUTS`（x0/x1/nameX1/effectX0/effectX） | 归一化到完整 16:9 帧，不随分辨率变化；本地标定工具 `tools/layout-calibrator/`（不入库） |
 | 图片模板匹配（可选检测模式 image） | `service.js:951` `setTargetFromPreview`、`:989` `clearTemplate`、`#validateDetection` 图片分支 `:841-850`、`#detect` 图片分支 `:1145-1160`；helper `TemplateMatcher.cs:22` `Match`（NCC+降采样） | `threshold` 默认 0.86；`#templateArgs` `:886` |
@@ -69,5 +69,6 @@ npm run version:sync # 同步根 package.json 与 client.js VERSION
 
 ## 最近更新
 
+- 2026-12-29：发布 v0.5.2（helper OCR 效率优化：帧缓存/快速 ROI 拷贝/引擎缓存，逐行 OCR 约 700–1000ms → 150–160ms，输出与原版 84 次逐调用对比 0 差异）。
 - 2026-12-29：重构 `AGENTS.md` 为功能地图（按功能→模块/符号/测试定位），保留全局交接要求与 v0.5.1 状态。
 - 2026-12-28：发布 v0.5.1（默认 `settleMs 200 / intervalMs 20`）。
