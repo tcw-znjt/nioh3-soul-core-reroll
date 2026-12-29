@@ -21,25 +21,58 @@ internal static class OcrCommands
     // common scale=1/no-filter path; OCR inputs stay pixel-identical.
     private static readonly object SourceLock = new();
     private static string? _sourcePath;
+    private static DateTime _sourceCreated;
     private static DateTime _sourceWrite;
     private static long _sourceLength;
     private static Bitmap? _sourceBitmap;
     private static readonly Dictionary<string, OcrEngine?> EngineCache = new();
 
+    // A Bitmap created directly from a file (or cloned from one) keeps the file
+    // locked for as long as it lives. Keeping such a bitmap in the frame cache
+    // made the next capture fail with "Access to the path is denied." when it
+    // tried to atomically replace the previous screenshot. Copy the pixels into
+    // a fully independent bitmap so the cache never holds the source file open.
+    private static Bitmap LoadIndependentBitmap(string path)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+        using var stream = new MemoryStream(bytes, writable: false);
+        using var raw = new Bitmap(stream);
+        var copy = new Bitmap(raw.Width, raw.Height, PixelFormat.Format24bppRgb);
+        var src = raw.LockBits(new Rectangle(0, 0, raw.Width, raw.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        var dst = copy.LockBits(new Rectangle(0, 0, copy.Width, copy.Height), ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
+        try
+        {
+            int rowBytes = Math.Abs(src.Stride);
+            byte[] row = new byte[rowBytes];
+            for (int y = 0; y < raw.Height; y++)
+            {
+                Marshal.Copy(IntPtr.Add(src.Scan0, y * src.Stride), row, 0, rowBytes);
+                Marshal.Copy(row, 0, IntPtr.Add(dst.Scan0, y * dst.Stride), rowBytes);
+            }
+        }
+        finally
+        {
+            raw.UnlockBits(src);
+            copy.UnlockBits(dst);
+        }
+        return copy;
+    }
+
     private static Bitmap GetSourceBitmap(string path)
     {
-        var write = File.GetLastWriteTimeUtc(path);
-        var length = new FileInfo(path).Length;
+        var info = new FileInfo(path);
+        var created = info.CreationTimeUtc;
+        var write = info.LastWriteTimeUtc;
+        var length = info.Length;
         lock (SourceLock)
         {
-            if (_sourceBitmap != null && _sourcePath == path && _sourceWrite == write && _sourceLength == length)
+            if (_sourceBitmap != null && _sourcePath == path && _sourceCreated == created && _sourceWrite == write && _sourceLength == length)
                 return _sourceBitmap;
+            var next = LoadIndependentBitmap(path);
             _sourceBitmap?.Dispose();
-            using (var raw = new Bitmap(path))
-            {
-                _sourceBitmap = raw.Clone(new Rectangle(0, 0, raw.Width, raw.Height), PixelFormat.Format24bppRgb);
-            }
+            _sourceBitmap = next;
             _sourcePath = path;
+            _sourceCreated = created;
             _sourceWrite = write;
             _sourceLength = length;
             return _sourceBitmap;

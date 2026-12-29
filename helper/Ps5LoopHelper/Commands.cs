@@ -355,7 +355,25 @@ internal static class Commands
         try
         {
             bitmap.Save(tmp, ImageFormat.Png);
-            File.Move(tmp, outPath, true);
+            // The destination may briefly be held by an image viewer, antivirus
+            // scan or an older OCR bitmap. Retry the atomic replace instead of
+            // aborting a whole run on a transient lock.
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(tmp, outPath, true);
+                    break;
+                }
+                catch (Exception ex) when ((ex is IOException || ex is UnauthorizedAccessException) && attempt < 9)
+                {
+                    Thread.Sleep(40);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            throw new HelperException("capture_write_failed", $"无法写入截图文件 {outPath}：{ex.Message}");
         }
         finally
         {

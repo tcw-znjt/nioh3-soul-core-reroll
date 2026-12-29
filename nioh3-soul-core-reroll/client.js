@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
     const NS = 'nioh3-soul-core-reroll';
     const PANEL_ID = 'nioh3-soul-core-reroll';
     const API_BASE = '/api/nioh3-soul-core-reroll';
-    const VERSION = '0.5.2';
+    const VERSION = '0.5.3';
     const BUSY = ['starting', 'running', 'stopping'];
 
     const zh = {

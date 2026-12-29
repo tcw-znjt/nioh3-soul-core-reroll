@@ -7,11 +7,11 @@
 - 每次任务完成后，**必须在当前工作区更新本 `AGENTS.md`**：更新「当前状态」「最近更新」，有功能增减时同步改「功能地图」。
 - 原地更新，不无限追加；信息准确完整、尽量简洁。缺失时新建。
 
-## 当前状态（2026-12-29）
+## 当前状态（2026-12-30）
 
-- 版本 **v0.5.2**（`0.5.2`），分支 `main`，标签 `v0.5.2`，已推送并发布 GitHub Release。
-- 最近提交：Release v0.5.2 —— helper OCR 效率优化：`OcrCommands.cs` 增加帧缓存、快速 ROI 像素拷贝、OCR 引擎缓存；逐行 OCR 约 700–1000ms → 150–160ms，OCR 输出与旧版逐调用一致（84 次对比 0 差异）；已重建 `bin/win-x64-v2/`。
-- 验证：`npm run check` 通过；`npm test` 28 项通过。
+- 版本 **v0.5.3**（`0.5.3`），分支 `main`，标签 `v0.5.3`，已推送并发布 GitHub Release。
+- 最近提交：Release v0.5.3 —— 修复 Veyra 循环第 2 次截图报 `读取目标画面失败：Access to the path is denied.`：v0.5.2 的 OCR 帧缓存 `Bitmap.Clone` 仍持有上一帧 `latest.png` 的文件句柄，导致下一帧替换失败。`OcrCommands.cs` `GetSourceBitmap` 改为 `LoadIndependentBitmap`（`File.ReadAllBytes` + 内存流解码 + `LockBits` 复制到独立位图），缓存键增加创建时间；`Commands.cs` `SavePng` 对目标文件短暂占用重试 10 次并抛出带路径的 `capture_write_failed`；已重建 `bin/win-x64-v2/`。
+- 验证：`capture → OCR → capture` 连续 3 次截图通过，OCR 可读到重拍后的新画面；真实插件 `test_detection`（不按键）通过；`npm run check` 通过；`npm test` 28 项通过。
 - 待办：暂无。
 
 ## 功能地图（按功能找模块）
@@ -32,8 +32,8 @@
 | PeaSyo 后台 WebSocket 模式（默认开） | `service.js:657` `#peasyoSessionInfo`、`:683` `getPeasyoState`、准备/探测 `:1209-1237`（`peasyoProbe`）、循环发送 `:1401-1402`（`peasyoPress` button=cross）；helper `PeasyoWs.cs`：`Info` `:120`、`Probe` `:136`、`Press` `:177`、端口发现 `DiscoverCandidates` `:49` | 不抢焦点、可遮挡、不可最小化；`peasyo.test.mjs` 后台模式 4 条 |
 | 循环主流程（按 ×→等待→截图→检测→判定→间隔） | `service.js:1390` `#runLoop`；`start` `:1339`；`stop` `:1587`；结束归档 `:1517` `#finishRun`、错误分类 `:1492` `#finishWithError` | `service.test.mjs` 状态机/循环测试 |
 | 默认时间参数与计时 | `service.js:36`（`settleMs=200`、`intervalMs=20`、`pressHoldMs=80`、`maxAttempts=0`、`timeoutMinutes=120`）；循环使用 `:1418`（settle）、`:1487-1488`（interval）；上限判断 `:1397-1398,1481-1486` | 改默认值同步 `service.test.mjs` 与两份 README；面板输入范围在 `client.js:912-919` |
-| 截图/预览/裁剪 | `service.js:927` `#captureInto`、`:941` `capturePreview`；helper `Commands.cs:265` `Capture`（PrintWindow 客户区）、`ClientCropRect` `:335`、`Crop` `:381` | 截图黑屏判断 `IsEffectivelyBlack` `:366` |
-| OCR 检测（逐行/整列/补识别） | `service.js:1073` `#detect`：整列 `:1083-1092`、逐行 `:1093-1118`、缺失效果补识别 `:1025` `#recoverMissingEffects` + `#pickRecoveredEffect` `:1000`；helper `OcrCommands.cs:18` `Recognize`（ROI/scale/grayscale/contrast；帧缓存 `GetSourceBitmap`、快速 ROI 拷贝 `CopyWithPadding`/`BuildCanvas`、引擎缓存 `EngineCache`） | 行解析 `buildCandidateRows` `:133`、`buildWholeListCandidateRows` `:201`、`parseCandidateRowBoxes` `:275`、`parseCandidateBand` `:233`；整列仅在所有目标无效果时生效；改 `OcrCommands.cs` 后需 `dotnet publish` 重建 helper |
+| 截图/预览/裁剪 | `service.js:927` `#captureInto`、`:941` `capturePreview`；helper `Commands.cs:265` `Capture`（PrintWindow 客户区）、`ClientCropRect` `:335`、`Crop` `:381`、`SavePng` `:352`（原子替换 + 短暂占用重试） | 截图黑屏判断 `IsEffectivelyBlack` `:366`；`latest.png` 由循环每帧替换，写入失败抛 `capture_write_failed` |
+| OCR 检测（逐行/整列/补识别） | `service.js:1073` `#detect`：整列 `:1083-1092`、逐行 `:1093-1118`、缺失效果补识别 `:1025` `#recoverMissingEffects` + `#pickRecoveredEffect` `:1000`；helper `OcrCommands.cs:18` `Recognize`（ROI/scale/grayscale/contrast；帧缓存 `GetSourceBitmap` 经 `LoadIndependentBitmap` 复制为独立位图、不持文件句柄；快速 ROI 拷贝 `CopyWithPadding`/`BuildCanvas`、引擎缓存 `EngineCache`） | 行解析 `buildCandidateRows` `:133`、`buildWholeListCandidateRows` `:201`、`parseCandidateRowBoxes` `:275`、`parseCandidateBand` `:233`；整列仅在所有目标无效果时生效；改 `OcrCommands.cs` 后需 `dotnet publish` 重建 helper |
 | 匹配规则（部分/严格/效果归一化/保底） | `service.js:295` `matchCandidateRows`；归一化 `compact` `:63`、`normalizeEffectText` `:73`、`effectKind` `:89`；保底/类型不符判定 `:1123-1138` 与循环停止 `:1460-1478` | `service.test.mjs` 匹配/保底 7 条；改匹配语义先看这些 |
 | 检测布局坐标（Veyra/PeaSyo 分开） | `software.js:52-66` 五行 y 带（`CANDIDATE_ROW_LAYOUT_VEYRA/PEASYO`）、`:71-94` `CANDIDATE_LAYOUTS`（x0/x1/nameX1/effectX0/effectX） | 归一化到完整 16:9 帧，不随分辨率变化；本地标定工具 `tools/layout-calibrator/`（不入库） |
 | 图片模板匹配（可选检测模式 image） | `service.js:951` `setTargetFromPreview`、`:989` `clearTemplate`、`#validateDetection` 图片分支 `:841-850`、`#detect` 图片分支 `:1145-1160`；helper `TemplateMatcher.cs:22` `Match`（NCC+降采样） | `threshold` 默认 0.86；`#templateArgs` `:886` |
@@ -65,10 +65,12 @@ npm run version:sync # 同步根 package.json 与 client.js VERSION
 - 根 `package.json`、`cordis.patch.yml` 仅 Git 安装入口；源码在 `nioh3-soul-core-reroll/`。
 - 不入库：`.scratch/`、`reference/`、`tools/`、helper 的 `bin/`/`obj/`；运行时 `nioh3-soul-core-reroll/bin/win-x64-v2/` 随包提交。
 - 测试用 mock helper（`service.test.mjs:77` `runMockLoop`），跑的是真实 `AutopilotService` 状态机。
+- OCR 帧缓存只能用独立位图（`LoadIndependentBitmap`）：`new Bitmap(path)` 或 `Bitmap.Clone` 来源位图会持续锁住 `latest.png`，使下一帧截图替换报 `Access to the path is denied.`。
 - `settleMs` 最小 200；当前默认 200，OCR 读到过场画面时建议用户在高级设置调大等待。
 
 ## 最近更新
 
+- 2026-12-30：发布 v0.5.3（修复 OCR 帧缓存锁住 `latest.png` 导致循环第 2 次截图 `Access to the path is denied.`；`LoadIndependentBitmap` 独立像素副本 + 截图写入重试/带路径报错）。
 - 2026-12-29：发布 v0.5.2（helper OCR 效率优化：帧缓存/快速 ROI 拷贝/引擎缓存，逐行 OCR 约 700–1000ms → 150–160ms，输出与原版 84 次逐调用对比 0 差异）。
 - 2026-12-29：重构 `AGENTS.md` 为功能地图（按功能→模块/符号/测试定位），保留全局交接要求与 v0.5.1 状态。
 - 2026-12-28：发布 v0.5.1（默认 `settleMs 200 / intervalMs 20`）。
